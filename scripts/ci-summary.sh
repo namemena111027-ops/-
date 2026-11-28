@@ -53,7 +53,7 @@ if [[ -s "$R/e2e.log" ]]; then
     echo "$skipped"
     echo '```'
   fi
-  fails=$(grep -E '^✖ ' "$R/e2e.log" "$R/unit.log" 2>/dev/null | grep -v 'failing tests' || true)
+  fails=$(grep -hE '^✖ ' "$R/e2e.log" "$R/unit.log" 2>/dev/null | grep -v 'failing tests' | sed -E 's/ \([0-9.]+ms\)$//' | sort -u || true)
   if [[ -n "$fails" ]]; then
     echo "**失敗的項目**"
     echo ""

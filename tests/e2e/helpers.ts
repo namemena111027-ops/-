@@ -44,22 +44,57 @@ export async function open(opts: BrowserContextOptions = MOBILE, hash = '/'): Pr
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(`console: ${m.text()}`)
   })
+  // E2E_CPU_THROTTLE=6 slows the page's CPU to shake out timing assumptions a fast machine would hide
+  const throttle = Number(process.env.E2E_CPU_THROTTLE ?? 0)
+  if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
   await page.goto(`${env.url}#${hash}`)
   await ready(page)
   return { page, errors, close: () => ctx.close() }
 }
 
-/** Waits until the page has its heading and no loading placeholder. */
+/** Waits until the page has its heading, no loading placeholder, and finished its entrance animations. */
 export async function ready(page: Page) {
   await page.locator('main h1').first().waitFor({ state: 'attached' })
   await page.waitForFunction(() => !document.querySelector('.state-loading'))
   await page.evaluate(() => document.fonts?.ready)
+  await settle(page)
+}
+
+/** Resolves once every finite animation / transition currently running has finished (spinners are ignored). */
+export async function settle(page: Page) {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  )
+}
+
+/**
+ * Runs an action that changes the route and waits until the *new* page is mounted.
+ * hashchange fires on a later task than the click, so reading the DOM right after a click can still see
+ * the old page; the previous page element is marked and we wait for a fresh one.
+ */
+export async function follow(page: Page, action: () => Promise<unknown>) {
+  const before = await page.evaluate(() => {
+    document.querySelector('main .page')?.setAttribute('data-old', '1')
+    return window.location.hash
+  })
+  await action()
+  await page.waitForFunction((h) => window.location.hash !== h, before)
+  await page.waitForFunction(() => {
+    const p = document.querySelector('main .page')
+    return !!p && !p.hasAttribute('data-old')
+  })
+  await ready(page)
 }
 
 export async function go(page: Page, hash: string) {
-  await page.evaluate((h) => (window.location.hash = h), hash)
-  await page.waitForFunction((h) => window.location.hash === `#${h}`, hash)
-  await ready(page)
+  const same = await page.evaluate((h) => window.location.hash === `#${h}`, hash)
+  if (same) return ready(page)
+  await follow(page, () => page.evaluate((h) => (window.location.hash = h), hash))
 }
 
 export async function h1(page: Page) {
@@ -82,6 +117,7 @@ export async function enterDemoAdmin(page: Page) {
   await go(page, '/admin')
   await page.getByRole('button', { name: '以展示管理人員進入' }).click()
   await page.getByRole('navigation', { name: '管理中心' }).waitFor()
+  await settle(page)
 }
 
 export async function pickScenario(page: Page, label: string) {

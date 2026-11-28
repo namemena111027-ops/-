@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import type { Page } from 'playwright'
-import { DESKTOP, enterDemoAdmin, go, MOBILE, open, PAGES, pickScenario, ready, useBrowser } from './helpers'
+import { DESKTOP, enterDemoAdmin, go, MOBILE, open, PAGES, pickScenario, ready, settle, useBrowser } from './helpers'
 
 useBrowser()
 
@@ -273,6 +273,8 @@ try {
 
 test('axe-core 自動檢查（WCAG 2.0/2.1/2.2 A、AA；嚴重與重大問題視為失敗）', { skip: axePath ? false : 'axe-core 未安裝（本機離線環境），此項未執行' }, async () => {
   const src = fs.readFileSync(axePath as string, 'utf8')
+  const bad: string[] = []
+  let pages = 0
   for (const opts of [MOBILE, DESKTOP]) {
     const { page, close } = await open(opts)
     try {
@@ -283,18 +285,22 @@ test('axe-core 自動檢查（WCAG 2.0/2.1/2.2 A、AA；嚴重與重大問題視
           await go(page, `/admin/${h.slice(6)}`)
         } else await go(page, h)
         await ready(page)
+        await settle(page)
         await page.addScriptTag({ content: src })
         const res = await page.evaluate(async () => {
           const axe = (window as unknown as { axe: { run: (ctx: Document, o: object) => Promise<{ violations: { id: string; impact: string; help: string; nodes: { target: string[] }[] }[] }> } }).axe
           const r = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
           return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 3).map((n) => n.target.join(' ')) }))
         })
-        const bad = res.filter((v) => v.impact === 'serious' || v.impact === 'critical')
-        if (res.length) console.log(`axe ${h}:`, JSON.stringify(res))
-        assert.deepEqual(bad, [], `${h}: ${JSON.stringify(bad, null, 1)}`)
+        if (res.length) console.log(`axe ${opts === MOBILE ? 'mobile' : 'desktop'} ${h}:`, JSON.stringify(res))
+        for (const v of res) if (v.impact === 'serious' || v.impact === 'critical') bad.push(`${opts === MOBILE ? '手機' : '桌面'} ${h} ${v.id} (${v.impact}): ${v.nodes.join(', ')}`)
+        pages++
       }
     } finally {
       await close()
     }
   }
+  // every page is scanned before failing, so one run shows the complete list
+  assert.deepEqual(bad, [], `\n  ${bad.join('\n  ')}`)
+  assert.equal(pages, 2 * (PAGES.length + 4))
 })

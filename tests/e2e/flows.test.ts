@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { serveDist } from './server'
-import { DEMO_LABEL, DESKTOP, enterDemoAdmin, env, go, h1, MOBILE, open, PAGES, pickScenario, ready, useBrowser } from './helpers'
+import { DEMO_LABEL, DESKTOP, enterDemoAdmin, env, follow, go, h1, MOBILE, open, PAGES, pickScenario, ready, useBrowser } from './helpers'
 
 useBrowser()
 
@@ -36,7 +36,7 @@ test('每個頁面都能直接開啟，重新整理後仍在同一頁（不會 4
     await page.goto(`${env.url}#/does-not-exist`)
     await ready(page)
     assert.ok(await page.getByText('找不到這個頁面').isVisible())
-    await page.getByRole('link', { name: '回到首頁' }).click()
+    await follow(page, () => page.getByRole('link', { name: '回到首頁' }).click())
     await ready(page)
     assert.equal(await h1(page), '今天的校車')
     assert.deepEqual(errors, [])
@@ -51,7 +51,7 @@ test('主要導覽：手機底部分頁列與桌面頂部導覽都能切換頁�
     try {
       const nav = page.locator(opts === MOBILE ? '.tabbar' : '.topnav')
       assert.ok(await nav.isVisible())
-      await nav.getByRole('link', { name: '路線' }).click()
+      await follow(page, () => nav.getByRole('link', { name: '路線' }).click())
       await ready(page)
       assert.equal(await h1(page), '路線')
       assert.equal(await nav.getByRole('link', { name: '路線' }).getAttribute('aria-current'), 'page')
@@ -66,7 +66,7 @@ test('主要導覽：手機底部分頁列與桌面頂部導覽都能切換頁�
 test('學生回報：從首頁一鍵帶入路線、站點與班次，送出後明確說明「不代表校方已確認」', async () => {
   const { page, errors, close } = await open(MOBILE)
   try {
-    await page.getByRole('link', { name: '回報校車未到' }).click()
+    await follow(page, () => page.getByRole('link', { name: '回報校車未到' }).click())
     await ready(page)
     assert.equal(await h1(page), '回報校車狀況')
     assert.equal(await page.locator('.step.done').count(), 3, '路線、站點、班次已帶入')
@@ -77,12 +77,12 @@ test('學生回報：從首頁一鍵帶入路線、站點與班次，送出後�
     await send.click()
     await page.getByRole('heading', { level: 1, name: '已收到你的回報' }).waitFor()
     assert.ok(await page.getByText('這不代表校方已確認延誤或停駛').isVisible())
-    await page.getByRole('link', { name: '回到首頁查看車況' }).click()
+    await follow(page, () => page.getByRole('link', { name: '回到首頁查看車況' }).click())
     await ready(page)
     await page.getByText(/近期收到 1 人回報/).first().waitFor()
     assert.equal(await page.locator('.status-title').first().innerText(), '車況尚未確認', '回報不會變成正式車況')
     // same place again within 10 minutes
-    await page.getByRole('link', { name: '回報校車未到' }).click()
+    await follow(page, () => page.getByRole('link', { name: '回報校車未到' }).click())
     await ready(page)
     await page.getByRole('group', { name: '問題類型' }).getByRole('button', { name: /車輛尚未抵達/ }).click()
     assert.ok(await page.getByText('已經有人回報相同情況').isVisible())
@@ -100,12 +100,12 @@ test('「我也遇到」：加入其他同學的回報，而不是新增重複�
     await pickScenario(page, '多位學生回報未見車')
     await page.getByLabel('我的站點').selectOption('stop-c')
     assert.ok(await page.getByText(/近期收到 4 人回報「尚未見到校車」，尚未經校方確認/).first().isVisible())
-    await page.getByRole('link', { name: '回報校車未到' }).click()
+    await follow(page, () => page.getByRole('link', { name: '回報校車未到' }).click())
     await ready(page)
     await page.getByRole('group', { name: '問題類型' }).getByRole('button', { name: /車輛尚未抵達/ }).click()
     await page.getByRole('button', { name: '我也遇到相同情況' }).click()
     await page.getByRole('heading', { level: 1, name: '已加入相同的回報' }).waitFor()
-    await page.getByRole('link', { name: '回到首頁查看車況' }).click()
+    await follow(page, () => page.getByRole('link', { name: '回到首頁查看車況' }).click())
     await ready(page)
     await page.getByText(/近期收到 5 人回報/).first().waitFor()
   } finally {
@@ -128,7 +128,7 @@ test('校方確認延誤：管理端更新後，學生端立即顯示正式狀�
   const { page, errors, close } = await open(DESKTOP)
   try {
     await enterDemoAdmin(page)
-    await page.getByRole('link', { name: '班次狀態' }).click()
+    await follow(page, () => page.getByRole('link', { name: '班次狀態' }).click())
     await ready(page)
     await page.locator('tr', { hasText: '上學' }).first().getByRole('button', { name: '更新狀態' }).click()
     const dlg = page.getByRole('dialog')
@@ -137,7 +137,7 @@ test('校方確認延誤：管理端更新後，學生端立即顯示正式狀�
     assert.ok(await dlg.getByText('學生端會顯示「新的到站時間尚未確認」').isVisible())
     await dlg.getByRole('button', { name: '確認更新' }).click()
     await page.getByText('班次狀態已更新').first().waitFor()
-    await page.locator('.topnav').getByRole('link', { name: '首頁' }).click()
+    await follow(page, () => page.locator('.topnav').getByRole('link', { name: '首頁' }).click())
     await ready(page)
     assert.equal(await page.locator('.status-title').first().innerText(), '校車已確認延誤')
     assert.ok(await page.getByText('新的到站時間尚未確認').first().isVisible())
