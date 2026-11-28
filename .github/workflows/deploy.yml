@@ -1,0 +1,129 @@
+name: 測試與部署
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: 安裝・型別檢查・測試・建置
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        # explicit bash turns on -o pipefail, so `cmd | tee log` still fails when cmd fails
+        shell: bash
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # throwaway database for this job only; no password needed and none stored here
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres@localhost:5432/postgres
+      # Data mode. Live mode is only built when all three are set in the repository settings
+      # (Settings → Secrets and variables → Actions). Nothing secret is written in this file.
+      VITE_DATA_MODE: ${{ vars.VITE_DATA_MODE || 'demo' }}
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: 安裝相依套件
+        run: |
+          mkdir -p test-results
+          npm install --no-audit --no-fund 2>&1 | tee test-results/install.log
+
+      - name: 型別檢查
+        run: npm run typecheck 2>&1 | tee test-results/typecheck.log
+
+      - name: 單元與整合測試
+        run: npm run test:unit 2>&1 | tee test-results/unit.log
+
+      - name: 時區測試（在非台北時區的機器上重跑）
+        run: npm run test:tz 2>&1 | tee test-results/tz.log
+
+      - name: 資料庫測試（RLS、權限、回報規則、稽核）
+        run: npm run test:db 2>&1 | tee test-results/db.log
+
+      - name: 建置
+        run: npm run build 2>&1 | tee test-results/build.log
+
+      - name: 安裝測試用瀏覽器
+        run: npx playwright install --with-deps chromium
+
+      - name: 端對端、無障礙與版面測試
+        run: npm run test:e2e 2>&1 | tee test-results/e2e.log
+
+      - name: 測試報告
+        if: always()
+        run: bash scripts/ci-summary.sh >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 上傳測試紀錄與畫面截圖
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test-results
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: 打包 Pages 檔案
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    name: 部署到 GitHub Pages
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 部署
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: 部署報告
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          SHA: ${{ github.sha }}
+          MODE: ${{ vars.VITE_DATA_MODE || 'demo' }}
+          HAS_URL: ${{ vars.VITE_SUPABASE_URL != '' }}
+          HAS_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY != '' }}
+        run: |
+          if [[ "$MODE" == "live" && "$HAS_URL" == "true" && "$HAS_KEY" == "true" ]]; then effective=live; else effective=demo; fi
+          {
+            echo "## 部署完成"
+            echo ""
+            echo "| 項目 | 值 |"
+            echo "| --- | --- |"
+            echo "| 網址 | $PAGE_URL |"
+            echo "| Commit | \`$SHA\` |"
+            echo "| 資料模式 | $effective |"
+          } >> "$GITHUB_STEP_SUMMARY"

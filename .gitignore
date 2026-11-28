@@ -1,0 +1,9 @@
+node_modules
+dist/
+test-results/
+*.log
+.DS_Store
+# local secrets never go into git; .env.example documents the names only
+.env
+.env.*
+!.env.example

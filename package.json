@@ -1,0 +1,36 @@
+{
+  "name": "school-bus-waiting",
+  "private": true,
+  "version": "0.1.0",
+  "description": "校車等車 Campus Bus：草屯線校車資訊、異常回報與通勤應變平台",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
+    "test:unit": "tsx --test --test-reporter=spec tests/unit/*.test.ts tests/integration/*.test.ts",
+    "test:tz": "TZ=America/Los_Angeles tsx --test --test-reporter=spec tests/unit/*.test.ts tests/integration/*.test.ts",
+    "test:db": "bash tests/db/run.sh",
+    "test:e2e": "tsx --test --test-reporter=spec --test-concurrency=1 tests/e2e/*.test.ts",
+    "test": "npm run test:unit && npm run test:tz"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "axe-core": "^4.10.0",
+    "playwright": "^1.56.0",
+    "tsx": "^4.20.0",
+    "typescript": "~6.0.3",
+    "vite": "^7.1.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

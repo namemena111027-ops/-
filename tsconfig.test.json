@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["src/vite-env.d.ts", "src/types", "src/lib", "src/data", "src/config.ts", "tests"]
+}

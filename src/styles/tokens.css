@@ -1,0 +1,78 @@
+/* 校車等車 design tokens. Status colours are always paired with text + icon; colour is never the only signal. */
+:root {
+  color-scheme: light dark;
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', 'Heiti TC', system-ui, sans-serif;
+
+  --bg: #f5f5f7;
+  --bg-elev: #ffffff;
+  --bg-glass: rgba(245, 245, 247, 0.82);
+  --fill: rgba(118, 118, 128, 0.14);
+  --fill-2: rgba(118, 118, 128, 0.09);
+  --line: rgba(0, 0, 0, 0.1);
+  --tx: #1d1d1f;
+  --mu: #5b5b62;
+  --brand: #0b6e78;
+  --brand-soft: rgba(11, 110, 120, 0.1);
+  --brand-tx: #075c64;
+  --focus: #2563eb;
+  --danger: #b4232c;
+
+  --st-on-fg: #0f6a31;
+  --st-on-bg: #e2f3e7;
+  --st-delay-fg: #844600;
+  --st-delay-bg: #fff0d6;
+  --st-cancel-fg: #a3151f;
+  --st-cancel-bg: #fde6e7;
+  --st-unconf-fg: #334155;
+  --st-unconf-bg: #e6ebf2;
+  --st-stale-fg: #5a3a8c;
+  --st-stale-bg: #eee7f8;
+  --st-off-fg: #3f3f46;
+  --st-off-bg: #e9e9ee;
+
+  --demo-bg: #fff3d1;
+  --demo-fg: #5a3c00;
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 28px rgba(0, 0, 0, 0.07);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --t-fast: 0.18s;
+  --t-med: 0.32s;
+  --t-slow: 0.42s;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000;
+    --bg-elev: #1c1c1e;
+    --bg-glass: rgba(10, 10, 12, 0.78);
+    --fill: rgba(120, 120, 128, 0.3);
+    --fill-2: rgba(120, 120, 128, 0.2);
+    --line: rgba(255, 255, 255, 0.14);
+    --tx: #f5f5f7;
+    --mu: #b0b0b7;
+    --brand: #167c86; /* white text 4.93:1, against the dark page 3.45:1 */
+    --brand-soft: rgba(63, 181, 192, 0.16);
+    --brand-tx: #7fd6de;
+    --focus: #7aa7ff;
+    --danger: #ff6b72;
+
+    --st-on-fg: #7fe0a0;
+    --st-on-bg: #12301d;
+    --st-delay-fg: #ffc46b;
+    --st-delay-bg: #3a2708;
+    --st-cancel-fg: #ff9aa0;
+    --st-cancel-bg: #3d1216;
+    --st-unconf-fg: #c8d3e2;
+    --st-unconf-bg: #1f2833;
+    --st-stale-fg: #cdb6f5;
+    --st-stale-bg: #2a2140;
+    --st-off-fg: #d4d4d8;
+    --st-off-bg: #27272a;
+
+    --demo-bg: #3a2c05;
+    --demo-fg: #ffdf8a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 30px rgba(0, 0, 0, 0.45);
+  }
+}

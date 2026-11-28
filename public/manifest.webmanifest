@@ -1,0 +1,12 @@
+{
+  "name": "校車等車 Campus Bus",
+  "short_name": "校車等車",
+  "description": "校車車況、異常回報與校方公告（目前為展示模式）",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f5f7",
+  "theme_color": "#0b6e78",
+  "lang": "zh-Hant-TW",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
