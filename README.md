@@ -4,7 +4,8 @@
 
 一個讓學生在等校車時，能清楚知道「現在的車況是否已經確認」的網站：查看班次狀態、回報異常、接收校方公告，並在資訊不足時知道下一步該怎麼做。
 
-- 網站：https://namemena111027-ops.github.io/school-bus-waiting/
+- 網站：https://namemena111027-ops.github.io/-/
+- 儲存庫：https://github.com/namemena111027-ops/-（GitHub 會把非英文的儲存庫名稱轉成 `-`）
 - 目前資料模式：**展示模式（Demo）**。所有車況、站點與時間都是模擬資料，不代表真實校車資訊。
 
 > 本網站不是學校官方網站，未使用校徽，也不代表學校立場。
@@ -142,6 +143,8 @@ npm run build && npm run test:e2e   # 真實瀏覽器（Chromium）：使用流�
 推送到 `main` 後，GitHub Actions（`.github/workflows/deploy.yml`）會依序：安裝 → 型別檢查 → 單元／整合測試 → 時區測試 → 資料庫測試 → 建置 → 端對端測試 → 產生測試報告 → 打包 Pages → 部署。任何一步失敗就不會部署。
 
 第一次使用需要在儲存庫的 Settings → Pages 把 Source 設為「GitHub Actions」。
+
+網站使用相對路徑與 hash 路由，所以不論儲存庫叫什麼名字都能正常運作；日後若把儲存庫改名（例如 `school-bus-waiting`），網址會變成 `https://namemena111027-ops.github.io/新名稱/`，程式不需要修改。
 
 ## 安全與隱私
 

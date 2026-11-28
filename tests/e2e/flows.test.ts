@@ -1,6 +1,8 @@
 // Real-browser user flows against the built site (same base path as GitHub Pages).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { serveDist } from './server'
 import { DEMO_LABEL, DESKTOP, enterDemoAdmin, env, go, h1, MOBILE, open, PAGES, pickScenario, ready, useBrowser } from './helpers'
 
 useBrowser()
@@ -221,5 +223,24 @@ test('歷史紀錄不捏造資料：沒有事件時顯示空狀態', async () =>
     assert.ok(await page.getByText('還沒有任何異常紀錄').isVisible())
   } finally {
     await close()
+  }
+})
+
+test('建置結果使用相對路徑：放在其他網址路徑（例如儲存庫改名後）也能正常載入', async () => {
+  const other = await serveDist(undefined, '/school-bus-waiting/')
+  const b = await chromium.launch()
+  try {
+    const page = await b.newPage()
+    const failed: string[] = []
+    page.on('requestfailed', (r) => failed.push(r.url()))
+    page.on('response', (r) => r.status() >= 400 && failed.push(`${r.status()} ${r.url()}`))
+    await page.goto(`${other.url}#/routes/demo-am`)
+    await ready(page)
+    assert.match(await h1(page), /草屯線・上學（示範）/)
+    assert.ok(await page.evaluate(() => getComputedStyle(document.body).backgroundColor !== 'rgba(0, 0, 0, 0)'), 'CSS 已載入')
+    assert.deepEqual(failed, [])
+  } finally {
+    await b.close()
+    await other.close()
   }
 })

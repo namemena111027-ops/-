@@ -1,5 +1,5 @@
 // Hash-based routing: GitHub Pages serves one index.html, so deep links like
-// .../school-bus-waiting/#/routes/demo-am keep working after a refresh.
+// .../#/routes/demo-am keep working after a refresh.
 import { useSyncExternalStore, type AnchorHTMLAttributes, type ReactNode } from 'react'
 import { parseHash, type Match } from '../lib/route'
 
