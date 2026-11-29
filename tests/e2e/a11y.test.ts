@@ -119,6 +119,10 @@ function audit(): string[] {
       if (layer !== el && el.contains(layer)) continue
       // continuous-corner surfaces paint their fill on a child layer (pointer-events: none, so
       // elementsFromPoint never returns it); it sits above the host's own background
+      const before = getComputedStyle(layer, '::before')
+      if (before.content !== 'none' && before.position === 'absolute' && before.inset === '0px' && before.backgroundImage === 'none') {
+        bg = over(bg, parse(before.backgroundColor))
+      }
       const fill = [...layer.children].find((c) => c.classList.contains('sf-bg'))
       if (fill && !paint(fill)) {
         bg = [-1, -1, -1, -1]

@@ -85,10 +85,20 @@ async function clippedShadows(page: Page) {
     }
     for (const sh of document.querySelectorAll<HTMLElement>('.sf-shadow')) {
       const cs = getComputedStyle(sh)
-      if (cs.boxShadow === 'none') continue
+      const filter = cs.filter.replace(/rgba?\([^)]*\)/g, '')
+      const drops = Array.from(filter.matchAll(/drop-shadow\(([^)]*)\)/g), m => m[1])
+      if (cs.boxShadow === 'none' && !drops.length) continue
       const r = sh.getBoundingClientRect()
       if (!r.width || !r.height) continue
       const e = extent(cs.boxShadow)
+      for (const drop of drops) {
+        const [x, y, sigma] = (drop.match(/-?[\d.]+px/g) ?? []).map(parseFloat)
+        const spread = 2 * (sigma ?? 0)
+        e.left += Math.max(0, spread - x)
+        e.right += Math.max(0, spread + x)
+        e.top += Math.max(0, spread - y)
+        e.bottom += Math.max(0, spread + y)
+      }
       // the part of the blur that is actually visible (alpha falls off; the outer ~40% is near zero)
       const need = { top: r.top - e.top * 0.6, right: r.right + e.right * 0.6, bottom: r.bottom + e.bottom * 0.6, left: r.left - e.left * 0.6 }
       for (let a = sh.parentElement?.parentElement; a && a !== document.body; a = a.parentElement) {
