@@ -2,8 +2,8 @@
 // points lie on the straight edge, giving zero curvature at the join.
 // Reflection about the diagonal keeps tangent and curvature equal at the midpoint.
 const n = (v: number) => String(Number(v.toFixed(3)))
-const incoming = [[0.28, 0], [0.5, 0], [0.75, 0.25]]
-const outgoing = [[1, 0.5], [1, 0.72], [1, 1]]
+const incoming = [[0.135, 0], [0.5, 0], [0.75, 0.25]]
+const outgoing = [[1, 0.5], [1, 0.865], [1, 1]]
 
 export function cornerExtent(w: number, h: number, radius: number, smoothing = 0.6) {
   return Math.max(0, Math.min(w / 2, h / 2, radius * (1 + smoothing)))
@@ -41,6 +41,13 @@ export function installCornerMasks(root: HTMLElement) {
 // centre stays transparent, so native inputs and select arrows remain visible.
 export function installCornerRings(root: HTMLElement) {
   const styles = getComputedStyle(root)
+  const checkbox = continuousRect(20, 20, 4)
+  for (const checked of [false, true]) {
+    const edge = styles.getPropertyValue(checked ? '--brand' : '--mu').trim()
+    const tick = checked ? '<path d="m5.5 11 3.5 3.5 7-7" fill="none" stroke="white" stroke-width="2"/>' : ''
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><path transform="translate(1 1)" d="${checkbox}" fill="${checked ? edge : 'none'}" stroke="${edge}" stroke-width="2"/>${tick}</svg>`
+    root.style.setProperty(checked ? '--box-checked' : '--box-empty', `url("data:image/svg+xml,${encodeURIComponent(svg)}")`)
+  }
   for (const [name, width] of [['focus', 3], ['brand', 2]] as const) {
     const color = styles.getPropertyValue('--' + name).trim()
     const d = continuousRect(60-width, 60-width, 18/1.6)

@@ -116,3 +116,18 @@ test('小尺寸也保留 C 型的雙段曲線，半徑飽和時四角不退化�
     assert.ok(Math.abs(pts[3][1] - extent/4) < .001)
   }
 })
+
+test('C 型轉角的曲率從直邊連續升至對角線，避免中央凹谷', () => {
+  const {pts} = points(continuousRect(200, 100, 20))
+  const [[x0,y0],[x1,y1],[x2,y2],[x3,y3]] = pts
+  let last = 0
+  for (let i = 0; i <= 100; i++) {
+    const t = i / 100, u = 1 - t
+    const velocity = (a:number,b:number,c:number,d:number) => 3*(u*u*(b-a)+2*u*t*(c-b)+t*t*(d-c))
+    const acceleration = (a:number,b:number,c:number,d:number) => 6*(u*(c-2*b+a)+t*(d-2*c+b))
+    const vx = velocity(x0,x1,x2,x3), vy = velocity(y0,y1,y2,y3)
+    const curvature = (vx*acceleration(y0,y1,y2,y3)-vy*acceleration(x0,x1,x2,x3))/Math.hypot(vx,vy)**3
+    assert.ok(curvature >= last - 1e-8)
+    last = curvature
+  }
+})

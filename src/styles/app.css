@@ -1463,8 +1463,8 @@ ul.field-err {
   :root {
     --c-mask: linear-gradient(#000 0 0), var(--cut-tr), var(--cut-br), var(--cut-bl), var(--cut-tl);
   }
-  :is(.skip, .topnav-a, .admin-link, .mode-chip, .conn-dot, .demo-tag,
-      .badge, .chip, .pill, .unread, .trip-pills button, .admin-nav-a,
+  :where(.skip, .topnav-a, .admin-link, .mode-chip, .conn-dot, .demo-tag,
+      .step-n, .badge, .chip, .pill, .unread, .trip-pills button, .admin-nav-a,
       .choice, .demo-scenarios > button:not(.btn), select, textarea,
       input:not([type=radio]):not([type=checkbox])) {
     --extent: 17px;
@@ -1473,7 +1473,7 @@ ul.field-err {
   .badge { --extent: 0.9em; }
   :is(.choice, select, textarea, input:not([type=radio]):not([type=checkbox])) { --extent: 22px; }
   :is(.skip, .topnav-a, .admin-link, .mode-chip, .conn-dot, .demo-tag,
-      .badge, .chip, .pill, .unread, .trip-pills button, .admin-nav-a,
+      .step-n, .badge, .chip, .pill, .unread, .trip-pills button, .admin-nav-a,
       .choice, .demo-scenarios > button:not(.btn), select, textarea,
       input:not([type=radio]):not([type=checkbox])),
   .status-note::before, .confirm-box::before, .toast::before,
@@ -1531,6 +1531,15 @@ ul.field-err {
     border-image: var(--ring-focus) 20 / calc(var(--r) * 1.6 + 4px);
   }
   .btn:focus-visible { outline-color: transparent; }
+}
+@media (forced-colors: none) {
+  input[type='checkbox'] {
+    appearance: none;
+    border: 0;
+    border-radius: 0;
+    background: var(--box-empty) center / contain no-repeat;
+  }
+  input[type='checkbox']:checked { background-image: var(--box-checked); }
 }
 @media (forced-colors: active) {
   :focus-visible { outline: 3px solid Highlight !important; outline-offset: -4px; }
