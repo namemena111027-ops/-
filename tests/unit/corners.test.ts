@@ -103,3 +103,16 @@ test('邊界情況：尺寸為 0 回傳空字串，半徑為 0 回傳直角矩�
   assert.equal(continuousRect(10, -1, 5), '')
   assert.equal(continuousRect(10, 20, 0), 'M0 0H10V20H0Z')
 })
+
+test('小尺寸也保留 C 型的雙段曲線，半徑飽和時四角不退化為圓弧', () => {
+  for (const [w, h, r] of sizes) {
+    const d = continuousRect(w, h, r)
+    assert.equal(d.match(/C/g)?.length, 8)
+    const {pts} = points(d)
+    assert.equal(pts[1][1], 0)
+    assert.equal(pts[2][1], 0)
+    const extent = cornerExtent(w,h,r)
+    assert.ok(Math.abs(pts[3][0] - (w - extent/4)) < .001)
+    assert.ok(Math.abs(pts[3][1] - extent/4) < .001)
+  }
+})

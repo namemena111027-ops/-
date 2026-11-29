@@ -281,3 +281,24 @@ test('畫面截圖（手機／桌面、淺色／深色、主要情境），供�
   }
   assert.equal(shots.length, 2 * 2 * 9)
 })
+
+test('站點欄位、徽章與小按鈕使用 C 型角，車況卡背景不再疊加 CSS 圓弧', async () => {
+  const {page, close} = await open(MOBILE)
+  try {
+    for (const sel of ['.mode-chip', '.badge', '.chip', '.select select']) {
+      const shape = await page.locator(sel).first().evaluate(el => {
+        const css = getComputedStyle(el)
+        return { radius: css.borderTopLeftRadius, mask: css.maskImage }
+      })
+      assert.equal(shape.radius, '0px', sel)
+      assert.match(shape.mask, /data:image\/svg\+xml/, sel)
+    }
+    assert.equal(await page.locator('.status-card > .sf-bg').evaluate(el => getComputedStyle(el).borderTopLeftRadius), '0px')
+    const button = page.getByRole('button', {name:'重新取得車況'})
+    await button.focus()
+    await button.press('Enter')
+    await page.getByText(/已重新取得資料，這個班次暫無新的車況/).waitFor()
+  } finally {
+    await close()
+  }
+})

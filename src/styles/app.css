@@ -97,7 +97,7 @@ p {
   background: var(--sf-bg, var(--bg-elev));
   pointer-events: none;
 }
-.sf-bg[data-shaped] {
+.sf > .sf-bg[data-shaped], .btn > .sf-bg[data-shaped], .seg > .sf-bg[data-shaped], .seg-ind > .sf-bg[data-shaped], .dlg-panel > .sf-bg[data-shaped] {
   border-radius: 0;
 }
 .sf-elev > .sf-shadow {
@@ -558,7 +558,6 @@ textarea {
   padding: 10px 14px;
   border: 1.5px solid transparent;
   border-radius: 14px;
-  corner-shape: squircle;
   background: var(--fill-2);
   color: var(--tx);
   font: inherit;
@@ -1041,7 +1040,6 @@ textarea:focus-visible {
   padding: 11px 14px;
   border: 0;
   border-radius: 14px;
-  corner-shape: squircle;
   background: var(--fill-2);
   color: var(--tx);
   font: inherit;
@@ -1260,7 +1258,6 @@ ul.field-err {
   gap: 1px;
   padding: 10px 12px;
   border-radius: 12px;
-  corner-shape: squircle;
   border: 0;
   background: var(--bg-elev);
   color: var(--tx);
@@ -1458,4 +1455,83 @@ ul.field-err {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* The four corner tiles remove only the small area outside each C curve.
+   The mask follows layout automatically, including animated or fractional sizes. */
+@supports (mask-composite: subtract) {
+  :root {
+    --c-mask: linear-gradient(#000 0 0), var(--cut-tr), var(--cut-br), var(--cut-bl), var(--cut-tl);
+  }
+  :is(.skip, .topnav-a, .admin-link, .mode-chip, .conn-dot, .demo-tag,
+      .badge, .chip, .pill, .unread, .trip-pills button, .admin-nav-a,
+      .choice, .demo-scenarios > button:not(.btn), select, textarea,
+      input:not([type=radio]):not([type=checkbox])) {
+    --extent: 17px;
+  }
+  :is(.mode-chip, .conn-dot, .demo-tag, .chip, .pill, .unread) { --extent: 0.7em; }
+  .badge { --extent: 0.9em; }
+  :is(.choice, select, textarea, input:not([type=radio]):not([type=checkbox])) { --extent: 22px; }
+  :is(.skip, .topnav-a, .admin-link, .mode-chip, .conn-dot, .demo-tag,
+      .badge, .chip, .pill, .unread, .trip-pills button, .admin-nav-a,
+      .choice, .demo-scenarios > button:not(.btn), select, textarea,
+      input:not([type=radio]):not([type=checkbox])),
+  .status-note::before, .confirm-box::before, .toast::before,
+  .sf-shadow::before, .dlg-panel::before {
+    border-radius: 0;
+    mask-image: var(--c-mask);
+    mask-position: center, right top, right bottom, left bottom, left top;
+    mask-size: 100% 100%, var(--tile), var(--tile), var(--tile), var(--tile);
+    --tile: min(var(--extent), 50%) min(var(--extent), 50%);
+    mask-repeat: no-repeat;
+    mask-composite: subtract, add, add, add, add;
+  }
+  .status-note, .confirm-box, .toast {
+    position: relative;
+    isolation: isolate;
+    background: transparent;
+    border-radius: 0;
+  }
+  .status-note::before, .confirm-box::before, .toast::before, .sf-shadow::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    --extent: 22px;
+    background: var(--fill-2);
+  }
+  .confirm-box::before { background: var(--st-cancel-bg); }
+  .toast { box-shadow: none; filter: drop-shadow(0 8px 14px rgba(0,0,0,.2)); }
+  .toast::before { --extent: 25px; background: var(--toast-fill, rgba(29,29,31,.94)); }
+  .toast-success { --toast-fill: rgba(15,92,45,.96); }
+  .toast-error { --toast-fill: rgba(150,20,30,.96); }
+  .toast-warning { --toast-fill: rgba(110,62,0,.96); }
+  .chip, .mode-chip, .conn-dot, .demo-tag { display: inline-block; }
+  .sf-elev > .sf-shadow { box-shadow: none; filter: var(--c-shadow); }
+  .sf-shadow::before { --extent: calc(var(--r) * 1.6); background: var(--sf-bg); }
+  .dlg-panel::before { --extent: 41.6px; background: var(--bg-elev); box-shadow: none; }
+  .dlg-panel { filter: drop-shadow(0 12px 24px rgba(0,0,0,.28)); }
+  .choice.on, .demo-scenarios > button.on:not(.btn) {
+    box-shadow: none;
+    border-image: var(--ring-brand) 20 / var(--extent);
+  }
+  :is(.skip, .topnav-a, .admin-link, .trip-pills button, .admin-nav-a,
+      .choice, .demo-scenarios > button:not(.btn), select, textarea,
+      input:not([type=radio]):not([type=checkbox])):focus-visible {
+    outline-offset: -4px;
+    outline-color: transparent;
+    border-image: var(--ring-focus) 20 / var(--extent);
+  }
+  .btn:focus-visible::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    pointer-events: none;
+    border-image: var(--ring-focus) 20 / calc(var(--r) * 1.6 + 4px);
+  }
+  .btn:focus-visible { outline-color: transparent; }
+}
+@media (forced-colors: active) {
+  :focus-visible { outline: 3px solid Highlight !important; outline-offset: -4px; }
 }
