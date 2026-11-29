@@ -27,7 +27,7 @@ interface AppStateValue {
   now: Date
   today: string
   /** `fresh`: after a write, never reuse a request that started before it */
-  refresh: (fresh?: boolean) => Promise<void>
+  refresh: (fresh?: boolean) => Promise<Snapshot | null>
   session: Session | null
   setSession: (s: Session | null) => void
   prefs: Prefs
@@ -47,10 +47,10 @@ export function AppStateProvider({ adapter, children }: { adapter: DataAdapter; 
   const [session, setSession] = useState<Session | null>(null)
   const [prefs, setPrefsState] = useState<Prefs>(() => ({ routeId: null, stopId: null, readNotices: [], ...readJSON<Partial<Prefs>>(PREFS, {}) }))
   const [toasts, setToasts] = useState<Toast[]>([])
-  const inflight = useRef<Promise<void> | null>(null)
+  const inflight = useRef<Promise<Snapshot | null> | null>(null)
   const toastSeq = useRef(0)
 
-  const refresh = useCallback((fresh = false): Promise<void> => {
+  const refresh = useCallback((fresh = false): Promise<Snapshot | null> => {
     const pending = inflight.current
     if (pending) return fresh ? pending.then(() => refresh(true)) : pending
     const p = (async () => {
@@ -58,9 +58,11 @@ export function AppStateProvider({ adapter, children }: { adapter: DataAdapter; 
         const s = await adapter.getSnapshot()
         setSnapshot(s)
         setConnection({ state: 'online', lastSyncAt: s.fetched_at, error: null })
+        return s
       } catch (e) {
         // keep the last good snapshot, but mark it as possibly outdated
         setConnection((c) => ({ state: 'offline', lastSyncAt: c.lastSyncAt, error: (e as Error).message }))
+        return null
       } finally {
         setNow(adapter.now())
         inflight.current = null

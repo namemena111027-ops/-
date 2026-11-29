@@ -89,7 +89,7 @@ function DemoConsole() {
           </Button>
         </div>
       )}
-      <p className="small muted">這些控制只影響這台裝置上的展示資料。</p>
+      <p className="small muted">體驗導覽：選擇未確認車況，在首頁回報校車未到，再到展示管理端開啟事件查證。所有操作只影響這台裝置。</p>
     </Surface>
   )
 }
@@ -108,11 +108,25 @@ export function HomePage() {
 }
 
 function Home({ snapshot, now, today, connection, contact, setContact }: { snapshot: Snapshot; now: Date; today: string; connection: ReturnType<typeof useApp>['connection']; contact: boolean; setContact: (v: boolean) => void }) {
+  const { refresh } = useApp()
+  const [syncing, setSyncing] = useState(false)
+  const [message, setMessage] = useState('')
   const sel = useSelection(snapshot)
   const stop = snapshot.stops.find((s) => s.id === sel.stopId) ?? null
   const trip = pickRelevantTrip(snapshot.trips, sel.routeId, now, today)
   const status = statusFor(snapshot, trip?.id)
   const d = deriveDisplay({ trip, status, now, connection, today })
+  async function sync() {
+    setSyncing(true)
+    try {
+      const next = await refresh(true)
+      const nextStatus = statusFor(next, trip?.id)
+      setMessage(!next ? '目前無法取得最新資料。' : JSON.stringify(nextStatus) === JSON.stringify(status)
+        ? '已重新取得資料，這個班次暫無新的車況。' : '已取得更新的班次車況。')
+    } finally {
+      setSyncing(false)
+    }
+  }
   const w = trip && stop ? reportWindow(trip, stop.id) : null
   const canReport = !!w && trip?.service_date === today && now >= w.opens && now <= w.closes && connection.state !== 'offline'
   const reportFirst = canReport && (d.kind === 'unconfirmed' || d.kind === 'delayed' || d.kind === 'stale')
@@ -161,6 +175,8 @@ function Home({ snapshot, now, today, connection, contact, setContact }: { snaps
             connection={connection}
             actions={
               <>
+                <Button size="sm" disabled={syncing} onClick={() => void sync()}>{syncing ? '同步中…' : '重新取得車況'}</Button>
+                <p className="small muted" role="status">{message} 最近成功同步：{fmtTime(connection.lastSyncAt)}</p>
                 {reportFirst ? (
                   <LinkButton href={reportHref} variant="primary" size="lg" block>
                     回報校車未到

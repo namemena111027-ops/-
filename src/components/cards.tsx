@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import type { Announcement, ReportSummary, Route, ScheduledTrip, Snapshot, Stop, TripStatus } from '../types/domain'
-import { deriveDisplay, isOfficial, stopPassed, type Connection, type DisplayState } from '../lib/status'
+import { deriveDisplay, pickRelevantTrip, stopPassed, type Connection, type DisplayState } from '../lib/status'
 import { announcementView, KIND_LABEL, SEVERITY_LABEL, VIEW_LABEL } from '../lib/announcements'
 import { publicSummaryText } from '../lib/reports'
 import { dayLabel, fmtDateTime, fmtTime, relative } from '../lib/time'
@@ -92,12 +92,6 @@ export function TripStatusCard({
               <dd>{fmtTime(d.validUntil)}</dd>
             </div>
           )}
-          {d.kind === 'delayed' && (
-            <div>
-              <dt>新的到站時間</dt>
-              <dd>{d.eta ? fmtTime(d.eta) : '尚未確認'}</dd>
-            </div>
-          )}
         </dl>
         {stop && status && stopPassed(status, stop.id) && <p className="status-expl">官方來源確認：校車已通過{stop.name}。</p>}
         {actions && <div className="status-actions">{actions}</div>}
@@ -109,12 +103,14 @@ export function TripStatusCard({
 export function RouteCard({ route, snap, now, today, connection }: { route: Route; snap: Snapshot; now: Date; today: string; connection: Connection }) {
   const trips = snap.trips.filter((t) => t.route_id === route.id && t.active)
   const todays = trips.filter((t) => t.service_date === today)
-  const latest = todays
-    .map((t) => statusFor(snap, t.id))
-    .filter((s): s is TripStatus => isOfficial(s))
-    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0]
-  const trip = latest ? trips.find((t) => t.id === latest.trip_id) ?? null : todays[0] ?? null
-  const d: DisplayState = deriveDisplay({ trip, status: latest ?? null, now, today, connection })
+  const trip = pickRelevantTrip(trips, route.id, now, today)
+  const d: DisplayState = deriveDisplay({ trip, status: statusFor(snap, trip?.id), now, today, connection })
+  const other = todays.filter((t) => t.id !== trip?.id).flatMap((t) => {
+    const s = statusFor(snap, t.id)
+    if (!s || !['school_confirmed', 'gps'].includes(s.source_type)) return []
+    return s.status === 'confirmed_cancelled' || s.status === 'confirmed_delayed'
+      ? [t.label + '（曾確認' + (s.status === 'confirmed_cancelled' ? '取消' : '延誤') + '）'] : []
+  })
   return (
     <Surface as="li" className="route-card press" radius={24} elevated>
       <Link to={`/routes/${encodeURIComponent(route.id)}`} className="card-link">
@@ -127,9 +123,11 @@ export function RouteCard({ route, snap, now, today, connection }: { route: Rout
         </div>
         <div className="route-card-row">
           <StatusBadge kind={d.kind} text={d.badge} size="sm" />
+          {trip && <span>{trip.service_date}・{trip.label}</span>}
           <span className="muted small">今日排定 {todays.length} 班</span>
         </div>
         <p className="small muted">
+          {other.length > 0 && <span className="block">今日其他班次：{other.join('、')}</span>}
           路線代號：{route.code ?? '尚未取得'}　·　資料更新：{relative(snap.fetched_at, now)}
         </p>
       </Link>
@@ -137,7 +135,7 @@ export function RouteCard({ route, snap, now, today, connection }: { route: Rout
   )
 }
 
-export function AnnouncementCard({ a, now, routes, all }: { a: Announcement; now: Date; routes: Route[]; all?: Announcement[] }) {
+export function AnnouncementCard({ a, now, routes, all, onRead }: { a: Announcement; now: Date; routes: Route[]; all?: Announcement[]; onRead?: () => void }) {
   const [open, setOpen] = useState(false)
   const view = announcementView(a, now)
   const fix = all?.find((x) => x.corrects_id === a.id)
@@ -160,12 +158,13 @@ export function AnnouncementCard({ a, now, routes, all }: { a: Announcement; now
         </p>
         {a.status_note && <p className="notice-status-note">{view === 'retracted' ? '撤銷原因' : '更正說明'}：{a.status_note}</p>}
         {fix && <p className="small">更正後的公告：「{fix.title}」</p>}
-        <button type="button" className="disclosure" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <button type="button" className="disclosure" aria-expanded={open} onClick={() => { setOpen(!open); if (!open && a.severity !== 'critical') onRead?.() }}>
           {open ? '收合內容' : '查看內容'}
         </button>
         {open && (
           <div className="notice-body">
             <p>{a.content}</p>
+            {onRead && a.severity === 'critical' && <button className="disclosure" onClick={onRead}>我已閱讀</button>}
             <p className="small muted">影響路線：{a.affected_routes.map((id) => routes.find((r) => r.id === id)?.name ?? id).join('、') || '—'}</p>
           </div>
         )}

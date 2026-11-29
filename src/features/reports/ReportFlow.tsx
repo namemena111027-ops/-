@@ -24,6 +24,7 @@ function ReportFlow() {
   const [stopId, setStopId] = useState(q.get('stop') ?? '')
   const [tripId, setTripId] = useState(q.get('trip') ?? '')
   const [type, setType] = useState<ReportType | ''>('')
+  const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<ReportOutcome | null>(null)
 
@@ -53,10 +54,16 @@ function ReportFlow() {
   const submit = async () => {
     if (!trip || !type || problem) return
     setBusy(true)
-    const r = joinable ? await adapter.joinReport(joinable.id) : await adapter.submitReport({ route_id: routeId, trip_id: trip.id, stop_id: validStop, report_type: type })
-    await refresh(true).catch(() => undefined)
-    setBusy(false)
-    setResult(r)
+    setFailure('')
+    try {
+      const r = joinable ? await adapter.joinReport(joinable.id) : await adapter.submitReport({ route_id: routeId, trip_id: trip.id, stop_id: validStop, report_type: type })
+      setResult(r)
+      await refresh(true)
+    } catch {
+      setFailure('暫時無法確認送出結果。請查看最近回報後再試，已保留你的選擇。')
+    } finally {
+      setBusy(false)
+    }
   }
 
   if (result) return <ReportResult r={result} again={() => setResult(null)} />
@@ -68,6 +75,8 @@ function ReportFlow() {
         只要選四個項目。回報會通知校方查證，但<b>不代表</b>校方已確認延誤或停駛。
       </PageHeader>
       {connection.state === 'offline' && <ErrorState title="目前無法連線" body="回報需要網路連線，送出前請先確認網路。" onRetry={() => void refresh()} />}
+      {validStop && <a href={`#/stops/${encodeURIComponent(validStop)}?route=${encodeURIComponent(routeId)}`}>返回站點</a>}
+      {failure && <p role="alert">{failure}</p>}
       <ol className="steps">
         <Step n={1} title="路線" current={step} done={!!routeId} summary={snap.routes.find((r) => r.id === routeId)?.name}>
           <div className="choice-grid" role="group" aria-label="路線">
@@ -146,7 +155,7 @@ function Step({ n, title, current, done, summary, children }: { n: number; title
           <span className="step-n">{done ? <IconCheck size={16} /> : n}</span> {title}
           {done && summary && <span className="step-sum">{summary}</span>}
         </h2>
-        {current >= n && children}
+        {current >= n && (done && n <= 3 ? <details><summary>修改{title}</summary>{children}</details> : children)}
       </Surface>
     </li>
   )

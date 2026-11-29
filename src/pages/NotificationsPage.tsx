@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useApp } from '../app/AppState'
 import { PageHeader } from '../components/layout'
 import { AnnouncementCard, ReportSummaryCard } from '../components/cards'
@@ -13,18 +13,17 @@ export function NotificationsPage() {
   const { snapshot, connection, refresh, now, prefs, setPrefs } = useApp()
   const [filter, setFilter] = useState<Filter>('all')
   const unread = snapshot ? snapshot.announcements.filter((a) => !prefs.readNotices.includes(a.id)).map((a) => a.id) : []
-  // mark official announcements as read once they have been on screen for a moment
-  useEffect(() => {
-    if (!unread.length) return
-    const t = window.setTimeout(() => setPrefs({ readNotices: [...prefs.readNotices, ...unread].slice(-200) }), 2500)
-    return () => window.clearTimeout(t)
-  }, [unread.join(','), prefs.readNotices, setPrefs])
-
+  const [routeId, setRouteId] = useState('')
+  const [tripId, setTripId] = useState('')
+  const [severity, setSeverity] = useState('')
+  const [scope, setScope] = useState('all')
   if (!snapshot) return connection.state === 'offline' ? <ErrorState title="暫時無法取得通知" onRetry={() => void refresh()} /> : <LoadingState />
-  const official = [...snapshot.announcements].sort((a, b) => {
+  const official = snapshot.announcements.filter(a => (!routeId || a.affected_routes.includes(routeId)) && (!tripId || a.affected_trips.includes(tripId)) && (!severity || a.severity === severity)).sort((a, b) => {
     const rank = (x: typeof a) => (announcementView(x, now) === 'active' ? 0 : 1)
-    return rank(a) - rank(b) || (b.published_at ?? '').localeCompare(a.published_at ?? '')
+    return rank(a) - rank(b) || Number(b.severity === 'critical') - Number(a.severity === 'critical') || (b.published_at ?? '').localeCompare(a.published_at ?? '')
   })
+  const myRoute = prefs.routeId ?? snapshot.routes[0]?.id
+  const reports = snapshot.report_summaries.filter(s => scope === 'all' || snapshot.trips.some(t => t.id === s.trip_id && t.route_id === myRoute))
   const show = (f: Filter) => filter === 'all' || filter === f
   return (
     <>
@@ -48,11 +47,16 @@ export function NotificationsPage() {
             <h2 id="n-off" className="section-title">
               校方正式公告
             </h2>
+            <details><summary>篩選公告</summary>
+              <label className="select">影響路線<select value={routeId} onChange={e => {setRouteId(e.target.value); setTripId('')}}><option value="">全部路線</option>{snapshot.routes.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+              <label className="select">指定班次<select value={tripId} onChange={e => setTripId(e.target.value)}><option value="">全部班次</option>{snapshot.trips.filter(t => !routeId || t.route_id === routeId).map(t => <option key={t.id} value={t.id}>{t.service_date} {t.label}</option>)}</select></label>
+              <label className="select">重要程度<select value={severity} onChange={e => setSeverity(e.target.value)}><option value="">全部程度</option><option value="critical">重大</option><option value="warning">提醒</option><option value="info">一般</option></select></label>
+            </details>
             {official.length ? (
               official.map((a) => (
                 <div key={a.id} className="unread-wrap">
                   {unread.includes(a.id) && <span className="unread">新</span>}
-                  <AnnouncementCard a={a} now={now} routes={snapshot.routes} all={snapshot.announcements} />
+                  <AnnouncementCard a={a} now={now} routes={snapshot.routes} all={snapshot.announcements} onRead={unread.includes(a.id) ? () => setPrefs({ readNotices: [...prefs.readNotices, a.id] }) : undefined} />
                 </div>
               ))
             ) : (
@@ -65,8 +69,9 @@ export function NotificationsPage() {
             <h2 id="n-rep" className="section-title">
               學生回報摘要（未經確認）
             </h2>
-            {snapshot.report_summaries.length ? (
-              snapshot.report_summaries.map((s) => <ReportSummaryCard key={s.report_id} s={s} stops={snapshot.stops} />)
+            <Segmented label="回報路線" value={scope} onChange={setScope} options={[{value:'all', label:'全部路線'}, {value:'mine', label:'我的路線'}]} />
+            {reports.length ? (
+              reports.map((s) => <ReportSummaryCard key={s.report_id} s={s} stops={snapshot.stops} />)
             ) : (
               <EmptyState title="目前沒有有效的學生回報" />
             )}

@@ -68,10 +68,10 @@ test('延誤但沒有確認的新時間時，不顯示預估到站時間', () =>
   assert.equal(d.etaNote, '新的到站時間尚未確認')
 })
 
-test('延誤且校方提供新時間時才顯示', () => {
+test('舊版預估時間缺少站點時不能當成本站到站時間', () => {
   const d = deriveDisplay({ ...base, status: status({ status: 'confirmed_delayed', new_eta: at('07:20').toISOString() }) })
-  assert.equal(d.eta, at('07:20').toISOString())
-  assert.match(d.etaNote ?? '', /07:20/)
+  assert.equal(d.eta, null)
+  assert.doesNotMatch(d.etaNote ?? '', /07:20/)
 })
 
 test('取消且沒有替代方案時，給出安全提醒', () => {

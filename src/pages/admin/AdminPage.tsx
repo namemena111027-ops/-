@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useApp } from '../../app/AppState'
 import { Link, navigate } from '../../app/router'
 import { PageHeader } from '../../components/layout'
@@ -9,7 +9,7 @@ import { can, ROLE_LABEL } from '../../lib/permissions'
 import { deriveDisplay, statusLabel } from '../../lib/status'
 import { announcementView, KIND_LABEL, needsStrongConfirm, SEVERITY_LABEL, validateDraft, VIEW_LABEL, type AnnouncementDraft } from '../../lib/announcements'
 import { LIMITS, reportTypeLabel } from '../../lib/reports'
-import { addDays, dayLabel, fmtDateTime, fmtTime, taipeiAt } from '../../lib/time'
+import { addDays, serviceDate, dayLabel, fmtDateTime, fmtTime, taipeiAt } from '../../lib/time'
 import { PermissionError, type StatusUpdate } from '../../data/adapters/types'
 import { DemoAdapter } from '../../data/adapters/demo'
 import type { Announcement, AnnouncementKind, AuditLog, Incident, IncidentState, ScheduledTrip, Severity, Snapshot, StudentReport, TripStatusValue } from '../../types/domain'
@@ -52,7 +52,7 @@ export function AdminPage({ section }: { section: string | undefined }) {
           <SignOut />
         </nav>
         <div className="admin-main">
-          <AdminSection k={key} demo={adapter instanceof DemoAdapter} />
+          <AdminSection key={key} k={key} demo={adapter instanceof DemoAdapter} />
         </div>
       </div>
     </>
@@ -151,44 +151,51 @@ interface Lists {
   audit: AuditLog[]
 }
 
-function useAdminData() {
+function useAdminData(section: SectionKey) {
   const { adapter, session, setSession, toast, refresh } = useApp()
   const [lists, setLists] = useState<Lists | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const writing = useRef(false)
   const load = useCallback(async () => {
     try {
       const api = adapter.admin()
       const [reports, incidents, announcements, audit] = await Promise.all([
-        api.listReports(),
-        api.listIncidents(),
-        api.listAnnouncements(),
-        can(session?.role, 'view_audit') ? api.listAudit() : Promise.resolve([]),
+        ['overview','events','reports'].includes(section) ? api.listReports() : [],
+        ['overview','events'].includes(section) ? api.listIncidents() : [],
+        ['overview','announcements'].includes(section) ? api.listAnnouncements() : [],
+        section === 'audit' && can(session?.role, 'view_audit') ? api.listAudit() : Promise.resolve([]),
       ])
       setLists({ reports, incidents, announcements, audit })
       setError(null)
+      return true
     } catch (e) {
       if (e instanceof PermissionError) {
         setSession(null)
         toast('權限不足或登入已過期，請重新登入。', 'warning')
       }
       setError((e as Error).message)
+      return false
     }
-  }, [adapter, session, setSession, toast])
+  }, [adapter, section, session, setSession, toast])
   useEffect(() => {
     void load()
   }, [load])
   const run = useCallback(
     async (fn: () => Promise<unknown>, ok: string) => {
+      if (writing.current) return false
+      writing.current = true
       try {
         await fn()
-        // refresh first, so the success message never appears next to data that still shows the old state
-        await Promise.all([load(), refresh(true)]).catch(() => undefined)
-        toast(ok, 'success')
+        const [adminOk, publicData] = await Promise.all([load(), refresh(true)])
+        if (adminOk && publicData) toast(ok, 'success')
+        else toast('變更已保存，畫面尚未同步。請重新同步。', 'warning')
         return true
       } catch (e) {
         if (e instanceof PermissionError) setSession(null)
         toast((e as Error).message, 'error')
         return false
+      } finally {
+        writing.current = false
       }
     },
     [load, refresh, toast, setSession],
@@ -198,7 +205,7 @@ function useAdminData() {
 
 function AdminSection({ k, demo }: { k: SectionKey; demo: boolean }) {
   const app = useApp()
-  const data = useAdminData()
+  const data = useAdminData(k)
   const [statusTrip, setStatusTrip] = useState<ScheduledTrip | null>(null)
   const [draft, setDraft] = useState<{ base: Partial<AnnouncementDraft>; correcting: Announcement | null } | null>(null)
   if (!app.snapshot) return app.connection.state === 'offline' ? <ErrorState title="無法連線" onRetry={() => void app.refresh()} /> : <LoadingState />
@@ -209,6 +216,7 @@ function AdminSection({ k, demo }: { k: SectionKey; demo: boolean }) {
   const ctx: Ctx = { snap, L, app, data, openStatus: setStatusTrip, openDraft: (base, correcting = null) => setDraft({ base, correcting }), demo }
   return (
     <>
+      {(data.error || app.connection.state === 'offline') && <ErrorState title="畫面尚未同步" body="正在顯示最後取得的資料。" onRetry={() => { void data.load(); void app.refresh(true) }} />}
       {k === 'overview' && <Overview c={ctx} />}
       {k === 'events' && <Events c={ctx} />}
       {k === 'reports' && <Reports c={ctx} />}
@@ -258,14 +266,14 @@ function Overview({ c }: { c: Ctx }) {
   const todays = snap.trips.filter((t) => t.service_date === app.today)
   const activeReports = L.reports.filter((r) => r.moderation_status !== 'dismissed' && new Date(r.expires_at) > now)
   const pending = L.incidents.filter((i) => i.state === 'open' || i.state === 'verifying')
-  const sts = todays.map((t) => statusFor(snap, t.id))
+  const sts = todays.filter(t => t.active).map(trip => deriveDisplay({trip, status: statusFor(snap, trip.id), now, today: app.today, connection: app.connection}).kind)
   const latest = L.announcements.filter((a) => a.status !== 'draft').sort((a, b) => (b.published_at ?? '').localeCompare(a.published_at ?? ''))[0]
   const kpi: [string, string | number, string?][] = [
     ['今日班次', todays.length],
     ['有效學生回報', activeReports.reduce((n, r) => n + r.count, 0), `${activeReports.length} 則`],
     ['待確認事件', pending.length],
-    ['已確認延誤', sts.filter((s) => s?.status === 'confirmed_delayed').length],
-    ['已確認取消', sts.filter((s) => s?.status === 'confirmed_cancelled').length],
+    ['目前有效延誤', app.connection.state === 'online' ? sts.filter(s => s === 'delayed').length : '未知'],
+    ['目前有效取消', app.connection.state === 'online' ? sts.filter(s => s === 'cancelled').length : '未知'],
     ['系統狀態', app.connection.state === 'online' ? '正常' : app.connection.state === 'offline' ? '離線' : '載入中', app.adapter.mode === 'live' ? '正式資料' : '展示模式'],
   ]
   return (
@@ -335,15 +343,17 @@ function TripTable({ c, trips }: { c: Ctx; trips: ScheduledTrip[] }) {
 function Events({ c }: { c: Ctx }) {
   const { L, snap, app, data } = c
   const [open, setOpen] = useState<string | null>(null)
-  const [note, setNote] = useState('')
+  const [notes, setNotes] = useState<Record<string, string>>({})
   if (!L.incidents.length) return <EmptyState title="目前沒有待處理的事件" body="學生回報後，系統會自動建立事件提醒你查證。" />
   return (
     <div className="stack">
       {L.incidents.map((i) => {
         const reports = L.reports.filter((r) => r.trip_id === i.trip_id)
+        const note = notes[i.id] ?? ''
+        const setNote = (value: string) => setNotes(prev => ({...prev, [i.id]: value}))
         const isOpen = open === i.id
         const act = (state: IncidentState, kind: 'contacted_dispatch' | 'verification_result' | 'note' | 'status_change', text: string, ok: string) =>
-          data.run(() => app.adapter.admin().updateIncident(i.id, state, text ? { kind, text } : null), ok).then((r) => r && setNote(''))
+          data.run(() => app.adapter.admin().updateIncident(i.id, state, text ? { kind, text } : null), ok).then((saved) => { if (saved) setNotes(prev => prev[i.id] === note ? {...prev, [i.id]: ''} : prev) })
         return (
           <Panel
             key={i.id}
@@ -513,16 +523,20 @@ function StatusDialog({ c, trip, onClose }: { c: Ctx; trip: ScheduledTrip; onClo
     passed_stop_ids: passed,
   }
   const strong = status === 'confirmed_cancelled'
+  const initial = useRef(JSON.stringify(update))
+  const closeEditor = () => {
+    if (initial.current === JSON.stringify(update) || window.confirm('放棄尚未保存的修改？')) onClose()
+  }
   return (
     <Dialog
       open
-      onClose={onClose}
+      onClose={closeEditor}
       title={step === 'edit' ? '更新班次狀態' : '確認發布狀態'}
       wide
       footer={
         step === 'edit' ? (
           <>
-            <Button onClick={onClose}>取消</Button>
+            <Button onClick={closeEditor}>取消</Button>
             <Button variant="primary" disabled={!!err} onClick={() => setStep('confirm')}>
               下一步：確認
             </Button>
@@ -560,7 +574,7 @@ function StatusDialog({ c, trip, onClose }: { c: Ctx; trip: ScheduledTrip; onClo
             {(id, d) => <textarea id={id} aria-describedby={d} rows={2} maxLength={300} value={explanation} onChange={(e) => setExplanation(e.target.value)} />}
           </Field>
           {status === 'confirmed_delayed' && (
-            <Field label="新的預估到站時間（選填）" hint="只有在調度確認後才填寫；不確定就留白，畫面會顯示「新的到站時間尚未確認」。">
+            <Field label="新的預估到站時間（選填）" hint="此欄未綁定站點，不會公開為本站到站時間。若已確認，請在補充說明寫明站名與時間。">
               {(id, d) => <input id={id} aria-describedby={d} type="time" value={eta} onChange={(e) => setEta(e.target.value)} />}
             </Field>
           )}
@@ -604,7 +618,7 @@ function StatusDialog({ c, trip, onClose }: { c: Ctx; trip: ScheduledTrip; onClo
             {update.valid_minutes ? `，有效 ${update.valid_minutes} 分鐘` : ''}。
           </p>
           {explanation && <p>說明：{explanation}</p>}
-          {update.new_eta && <p>新的預估到站時間：{fmtTime(update.new_eta)}</p>}
+          {update.new_eta && <p>班次記錄：{fmtTime(update.new_eta)}（未指定站點，學生端不顯示此時間）</p>}
           {status === 'confirmed_delayed' && !update.new_eta && <p>學生端會顯示「新的到站時間尚未確認」。</p>}
           {strong && (
             <label className="radio confirm-box">
@@ -710,16 +724,20 @@ function AnnouncementEditor({ c, base, correcting, onClose }: { c: Ctx; base: Pa
     const ok = await data.run(() => (correcting ? api.correctAnnouncement(correcting.id, d, note) : api.publishAnnouncement(d, null)), correcting ? '更正公告已發布' : '公告已發布')
     if (ok) onClose()
   }
+  const initial = useRef(JSON.stringify([d, note]))
+  const closeEditor = () => {
+    if (initial.current === JSON.stringify([d, note]) || window.confirm('放棄尚未保存的修改？')) onClose()
+  }
   return (
     <Dialog
       open
-      onClose={onClose}
+      onClose={closeEditor}
       wide
       title={correcting ? '更正公告' : step === 'edit' ? '新增公告' : '確認發布'}
       footer={
         step === 'edit' ? (
           <>
-            <Button onClick={onClose}>取消</Button>
+            <Button onClick={closeEditor}>取消</Button>
             <Button variant="primary" disabled={errors.length > 0} onClick={() => setStep('confirm')}>
               預覽並確認
             </Button>
@@ -886,8 +904,9 @@ function Schedule({ c }: { c: Ctx }) {
               <Button onClick={() => setEdit(null)}>取消</Button>
               <Button
                 variant="primary"
+                disabled={!times.length || times.some((t, i) => !t || (i > 0 && t <= times[i - 1]))}
                 onClick={async () => {
-                  const next: ScheduledTrip = { ...edit, active, scheduled_arrivals: edit.scheduled_arrivals.map((a, i) => ({ ...a, time: taipeiAt(edit.service_date, times[i]) })) }
+                  const next: ScheduledTrip = { ...edit, active, scheduled_departure: taipeiAt(edit.service_date, times[0]), scheduled_arrivals: edit.scheduled_arrivals.map((a, i) => ({ ...a, time: taipeiAt(edit.service_date, times[i]) })) }
                   if (await data.run(() => app.adapter.admin().saveTrip(next), '班表已更新')) setEdit(null)
                 }}
               >
@@ -897,6 +916,8 @@ function Schedule({ c }: { c: Ctx }) {
           }
         >
           <p className="small muted">{tripName(snap, edit.id, app.now)}</p>
+          <p>儲存後表定發車時間：{times[0] || '待填'}（與第一站同步）。</p>
+          {times.some((t, i) => !t || (i > 0 && t <= times[i - 1])) && <p role="alert">請填妥各站時間，後一站須晚於前一站。</p>}
           {edit.scheduled_arrivals.map((a, i) => (
             <Field key={a.stop_id} label={`${stopName(snap, a.stop_id)} 表定時間`}>
               {(id, d) => <input id={id} aria-describedby={d} type="time" value={times[i] ?? ''} onChange={(e) => setTimes((t) => t.map((x, j) => (j === i ? e.target.value : x)))} />}
@@ -914,12 +935,19 @@ function Schedule({ c }: { c: Ctx }) {
 
 function Audit({ c }: { c: Ctx }) {
   const { L, app } = c
+  const [date, setDate] = useState('')
+  const [search, setSearch] = useState('')
+  const logs = L.audit.filter(l => (!date || serviceDate(l.at) === date)
+    && [l.actor_role, l.action, l.summary, l.target_id, tripName(c.snap, l.target_id, app.now)].join(' ').includes(search.trim()))
   if (!can(app.session?.role, 'view_audit')) return <EmptyState title="你沒有查看稽核紀錄的權限" />
   if (!L.audit.length) return <EmptyState title="尚無稽核紀錄" body="更新班次狀態、發布或更正公告、處理事件時都會留下紀錄。" />
   return (
     <Panel title="稽核紀錄">
+      <label className="select">操作日期<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
+      <label className="select">班次、角色或操作類型<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>
+      {!logs.length && <p>沒有符合條件的操作紀錄。</p>}
       <ol className="mini-timeline">
-        {L.audit.map((l) => (
+        {logs.map((l) => (
           <li key={l.id}>
             <time dateTime={l.at}>{fmtDateTime(l.at, app.now)}</time> {l.summary}
             <span className="small muted">（{l.actor_role}）</span>

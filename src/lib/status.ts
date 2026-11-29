@@ -174,8 +174,8 @@ export function deriveDisplay(input: Input): DisplayState {
       return withSource(blank('on_time', '按表定', '目前已確認按原定班次行駛', '這是校方或授權來源在有效時間內的確認。'))
     case 'confirmed_delayed': {
       const d = withSource(blank('delayed', '延誤', '校車已確認延誤', ''))
-      d.eta = status.new_eta
-      d.etaNote = status.new_eta ? `新的預估到站時間 ${fmtTime(status.new_eta)}` : '新的到站時間尚未確認'
+      d.eta = null
+      d.etaNote = status.new_eta ? '校方提供的預估時間未指定站點，本站到站時間尚未確認。' : '新的到站時間尚未確認'
       d.detail = d.etaNote
       return d
     }

@@ -244,3 +244,22 @@ test('建置結果使用相對路徑：放在其他網址路徑（例如儲存�
     await other.close()
   }
 })
+
+test('切到其他通知分類保留未讀，展開只標記該則公告', async () => {
+  const { page, close } = await open(MOBILE)
+  try {
+    await pickScenario(page, '公告發布錯誤後更正')
+    await go(page, '/notices')
+    const categories = page.getByRole('group', { name: '通知類型' })
+    const count = await page.locator('.unread-wrap .unread').count()
+    assert.ok(count >= 2)
+    await categories.getByRole('button', { name: '學生回報' }).click()
+    await page.waitForTimeout(2700)
+    await categories.getByRole('button', { name: '校方公告' }).click()
+    assert.equal(await page.locator('.unread-wrap .unread').count(), count)
+    await page.getByRole('button', { name: '查看內容' }).first().click()
+    assert.equal(await page.locator('.unread-wrap .unread').count(), count - 1)
+  } finally {
+    await close()
+  }
+})
