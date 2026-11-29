@@ -1476,7 +1476,7 @@ ul.field-err {
       .step-n, .badge, .chip, .pill, .unread, .trip-pills button, .admin-nav-a,
       .choice, .demo-scenarios > button:not(.btn), select, textarea,
       input:not([type=radio]):not([type=checkbox])),
-  .status-note::before, .confirm-box::before, .toast::before,
+  .sf-bg:not([data-shaped]), .status-note::before, .confirm-box::before, .toast::before,
   .sf-shadow::before, .dlg-panel::before {
     border-radius: 0;
     mask-image: var(--c-mask);
@@ -1486,6 +1486,9 @@ ul.field-err {
     mask-repeat: no-repeat;
     mask-composite: subtract, add, add, add, add;
   }
+  .sf-bg:not([data-shaped]) { --extent: calc(var(--r, 18px) * 1.6); }
+  .seg-ind { --r: 11px; }
+  .seg-sm .seg-ind { --r: 9px; }
   .status-note, .confirm-box, .toast {
     position: relative;
     isolation: isolate;
@@ -1540,6 +1543,10 @@ ul.field-err {
     background: var(--box-empty) center / contain no-repeat;
   }
   input[type='checkbox']:checked { background-image: var(--box-checked); }
+  input[type='checkbox']:focus-visible {
+    outline-color: transparent;
+    border-image: var(--ring-focus) 20 / 12px / 4px;
+  }
 }
 @media (forced-colors: active) {
   :focus-visible { outline: 3px solid Highlight !important; outline-offset: -4px; }

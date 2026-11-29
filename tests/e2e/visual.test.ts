@@ -175,7 +175,7 @@ test('連續圓角只套用在背景層：內容與焦點框不會被裁切，�
   }
 })
 
-test('不支援 clip-path: path() 的瀏覽器使用一般圓角後備', async () => {
+test('不支援 clip-path: path() 時，背景仍以 C 型遮罩繪製', async () => {
   const { page, close } = await open(MOBILE)
   try {
     await page.close()
@@ -188,11 +188,11 @@ test('不支援 clip-path: path() 的瀏覽器使用一般圓角後備', async (
     await p2.locator('main h1').waitFor()
     const r = await p2.evaluate(() => {
       const bgs = [...document.querySelectorAll<HTMLElement>('.sf-bg')].filter((b) => b.getBoundingClientRect().width > 0)
-      return { n: bgs.length, shaped: bgs.filter((b) => b.dataset.shaped).length, rounded: bgs.filter((b) => parseFloat(getComputedStyle(b).borderTopLeftRadius) > 0).length }
+      return { n: bgs.length, shaped: bgs.filter((b) => b.dataset.shaped).length, masked: bgs.filter(b => getComputedStyle(b).maskImage.includes('data:image/svg+xml') && getComputedStyle(b).borderTopLeftRadius === '0px').length }
     })
     assert.ok(r.n > 5)
     assert.equal(r.shaped, 0)
-    assert.equal(r.rounded, r.n, '每個背景層都有一般圓角')
+    assert.equal(r.masked, r.n, '每個背景層都使用同一條 C 型曲線')
   } finally {
     await close()
   }
