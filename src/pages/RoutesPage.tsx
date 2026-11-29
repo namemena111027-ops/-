@@ -48,17 +48,17 @@ export function RoutesPage() {
 export function RouteDetailPage({ id }: { id: string }) {
   const { app, gate } = useSnapshotOrState()
   const snap = app.snapshot
-  const [day, setDay] = useState('today')
+  const [day, setDay] = useState('')
   const [tripId, setTripId] = useState<string | null>(null)
   if (gate || !snap) return gate
   const route = snap.routes.find((r) => r.id === id)
   if (!route) return <EmptyState title="找不到這條路線" action={<LinkButton href="#/routes">回到路線列表</LinkButton>} />
   const { now, today, connection } = app
   const tomorrow = addDays(today, 1)
-  const date = day === 'today' ? today : day === 'tomorrow' ? tomorrow : day
-  const extraDates = [...new Set(snap.trips.filter(t => t.route_id === id && t.active && t.service_date > tomorrow).map(t => t.service_date))].sort()
-  const trips = snap.trips.filter((t) => t.route_id === id && t.service_date === date && t.active)
   const relevant = pickRelevantTrip(snap.trips, id, now, today)
+  const date = day === 'today' ? today : day === 'tomorrow' ? tomorrow : day || relevant?.service_date || today
+  const extraDates = [...new Set(snap.trips.filter(t => t.route_id === id && t.active && t.service_date > tomorrow).map(t => t.service_date))].sort()
+  const trips = snap.trips.filter(t => t.route_id === id && t.service_date === date && t.active)
   const trip = trips.find((t) => t.id === tripId) ?? (relevant && relevant.service_date === date ? relevant : trips[0]) ?? null
   const status = statusFor(snap, trip?.id)
   const summaries = snap.report_summaries.filter((s) => s.trip_id === trip?.id)
@@ -72,7 +72,7 @@ export function RouteDetailPage({ id }: { id: string }) {
         <div className="col-main">
           <Segmented
             label="選擇日期"
-            value={day}
+            value={date === today ? 'today' : date === tomorrow ? 'tomorrow' : date}
             options={[
               { value: 'today', label: `今天` },
               { value: 'tomorrow', label: `明天（表定）` },

@@ -55,7 +55,9 @@ export interface AdminApi {
   publishAnnouncement(d: AnnouncementDraft, publishAt: string | null): Promise<string>
   correctAnnouncement(id: string, d: AnnouncementDraft, note: string): Promise<string>
   retractAnnouncement(id: string, reason: string): Promise<void>
+  createTrip(t: ScheduledTrip): Promise<void>
   saveTrip(t: ScheduledTrip): Promise<void>
+  dailyAnomalyCount(): Promise<number>
   listAudit(): Promise<AuditLog[]>
 }
 

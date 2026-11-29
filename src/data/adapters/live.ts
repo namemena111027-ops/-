@@ -95,7 +95,7 @@ export class LiveAdapter implements DataAdapter {
 
   async getSnapshot(): Promise<Snapshot> {
     const today = serviceDate(new Date())
-    const dates = [addDays(today, -1), today, addDays(today, 1)].join(',')
+    const dates = Array.from({ length: 9 }, (_, i) => addDays(today, i - 1)).join(',')
     const [routes, stops, route_stops, trips, announcements, report_summaries, notices, settings] = await Promise.all([
       this.get<Snapshot['routes']>('routes?select=*&active=is.true&order=name'),
       this.get<Snapshot['stops']>('stops?select=*'),
@@ -236,9 +236,14 @@ export class LiveAdapter implements DataAdapter {
       retractAnnouncement: async (id, reason) => {
         await this.rpc('retract_announcement', { p_id: id, p_reason: reason }, await tok())
       },
+      createTrip: async t => {
+        await this.rpc('create_trip', { p_id: t.id, p_route: t.route_id, p_date: t.service_date, p_label: t.label,
+          p_active: t.active, p_arrivals: t.scheduled_arrivals }, await tok())
+      },
       saveTrip: async (t: ScheduledTrip) => {
         await this.rpc('save_trip', { p_trip_id: t.id, p_label: t.label, p_active: t.active, p_arrivals: t.scheduled_arrivals }, await tok())
       },
+      dailyAnomalyCount: async () => this.rpc<number>('daily_anomaly_count', {}, await tok()),
       listAudit: async () => this.get<AuditLog[]>('audit_logs?select=*&order=at.desc&limit=200', await tok()),
     }
   }

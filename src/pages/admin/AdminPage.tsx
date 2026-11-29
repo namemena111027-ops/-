@@ -145,6 +145,7 @@ function Login({ denied }: { denied: boolean }) {
 }
 
 interface Lists {
+  anomalyCount: number
   reports: StudentReport[]
   incidents: Incident[]
   announcements: Announcement[]
@@ -159,13 +160,14 @@ function useAdminData(section: SectionKey) {
   const load = useCallback(async () => {
     try {
       const api = adapter.admin()
-      const [reports, incidents, announcements, audit] = await Promise.all([
+      const [reports, incidents, announcements, audit, anomalyCount] = await Promise.all([
         ['overview','events','reports'].includes(section) ? api.listReports() : [],
         ['overview','events'].includes(section) ? api.listIncidents() : [],
         ['overview','announcements'].includes(section) ? api.listAnnouncements() : [],
         section === 'audit' && can(session?.role, 'view_audit') ? api.listAudit() : Promise.resolve([]),
+        section === 'overview' ? api.dailyAnomalyCount() : 0,
       ])
-      setLists({ reports, incidents, announcements, audit })
+      setLists({ reports, incidents, announcements, audit, anomalyCount })
       setError(null)
       return true
     } catch (e) {
@@ -272,6 +274,7 @@ function Overview({ c }: { c: Ctx }) {
     ['今日班次', todays.length],
     ['有效學生回報', activeReports.reduce((n, r) => n + r.count, 0), `${activeReports.length} 則`],
     ['待確認事件', pending.length],
+    ['今日累計異常班次', L.anomalyCount, '今日曾確認延誤或取消，每班計一次'],
     ['目前有效延誤', app.connection.state === 'online' ? sts.filter(s => s === 'delayed').length : '未知'],
     ['目前有效取消', app.connection.state === 'online' ? sts.filter(s => s === 'cancelled').length : '未知'],
     ['系統狀態', app.connection.state === 'online' ? '正常' : app.connection.state === 'offline' ? '離線' : '載入中', app.adapter.mode === 'live' ? '正式資料' : '展示模式'],
@@ -371,6 +374,7 @@ function Events({ c }: { c: Ctx }) {
             </button>
             {isOpen && (
               <div className="stack incident-body">
+                <p>下一步：{{ open:'開始查證並聯絡調度', verifying:'記錄查證結果', confirmed:'通知學生並追蹤處理結果', resolved:'已結案，可查閱處理紀錄', dismissed:'已完成查證，可查閱原因' }[i.state]}。</p>
                 {i.notes.length > 0 && (
                   <ol className="mini-timeline">
                     {i.notes.map((n, j) => (
@@ -852,6 +856,15 @@ function AnnouncementEditor({ c, base, correcting, onClose }: { c: Ctx; base: Pa
 function Schedule({ c }: { c: Ctx }) {
   const { snap, app, data } = c
   const [edit, setEdit] = useState<ScheduledTrip | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [preview, setPreview] = useState(false)
+  const begin = (t: ScheduledTrip, create: boolean) => {
+    setCreating(create)
+    setPreview(false)
+    setTimes(t.scheduled_arrivals.map(a => a.time ? fmtTime(a.time) : ''))
+    setActive(t.active)
+    setEdit(create ? {...t, id: crypto.randomUUID()} : t)
+  }
   const [times, setTimes] = useState<string[]>([])
   const [active, setActive] = useState(true)
   const trips = snap.trips.filter((t) => t.service_date >= app.today)
@@ -861,6 +874,9 @@ function Schedule({ c }: { c: Ctx }) {
         {snap.routes.map((r) => (
           <div key={r.id} className="route-stops">
             <b>{r.name}</b>
+            <Button size="sm" onClick={() => begin({id:'', route_id:r.id, direction:r.direction, service_date:app.today, label:'',
+              active:true, scheduled_departure:'', scheduled_arrivals:snap.route_stops.filter(s => s.route_id === r.id)
+                .sort((a,b) => a.stop_order - b.stop_order).map(s => ({stop_id:s.stop_id, time:''}))}, true)}>新增班次</Button>
             <span className="small muted">
               {' '}
               {snap.route_stops
@@ -882,14 +898,11 @@ function Schedule({ c }: { c: Ctx }) {
               </span>
               <Button
                 size="sm"
-                onClick={() => {
-                  setEdit(t)
-                  setTimes(t.scheduled_arrivals.map((a) => fmtTime(a.time)))
-                  setActive(t.active)
-                }}
+                onClick={() => begin(t, false)}
               >
                 編輯
               </Button>
+              <Button size="sm" onClick={() => begin({...t, label:(t.label + '（副本）').slice(0,40)}, true)}>複製班次</Button>
             </li>
           ))}
         </ul>
@@ -898,24 +911,30 @@ function Schedule({ c }: { c: Ctx }) {
         <Dialog
           open
           onClose={() => setEdit(null)}
-          title="編輯班次"
+          title={preview ? '確認班表變更' : creating ? '新增班次' : '編輯班次'}
           footer={
             <>
               <Button onClick={() => setEdit(null)}>取消</Button>
               <Button
                 variant="primary"
-                disabled={!times.length || times.some((t, i) => !t || (i > 0 && t <= times[i - 1]))}
+                disabled={!edit.label.trim() || !edit.service_date || edit.service_date < app.today || !times.length || times.some((t, i) => !t || (i > 0 && t <= times[i - 1]))}
                 onClick={async () => {
+                  if (!preview) {setPreview(true); return}
                   const next: ScheduledTrip = { ...edit, active, scheduled_departure: taipeiAt(edit.service_date, times[0]), scheduled_arrivals: edit.scheduled_arrivals.map((a, i) => ({ ...a, time: taipeiAt(edit.service_date, times[i]) })) }
-                  if (await data.run(() => app.adapter.admin().saveTrip(next), '班表已更新')) setEdit(null)
+                  if (await data.run(() => creating ? app.adapter.admin().createTrip(next) : app.adapter.admin().saveTrip(next), '班表已更新')) setEdit(null)
                 }}
               >
-                儲存
+                {preview ? '確認儲存' : '預覽班表'}
               </Button>
             </>
           }
         >
-          <p className="small muted">{tripName(snap, edit.id, app.now)}</p>
+          {preview ? <div className="stack"><b>{snap.routes.find(r => r.id === edit.route_id)?.name}・{edit.service_date}・{edit.label}・{active ? '排定' : '停用'}</b>
+            <ol>{edit.scheduled_arrivals.map((a,i) => <li key={a.stop_id}>{stopName(snap,a.stop_id)} {times[i]}</li>)}</ol>
+            <Button onClick={() => setPreview(false)}>返回修改</Button></div> : <>
+          <p className="small muted">{snap.routes.find(r => r.id === edit.route_id)?.name}</p>
+          <Field label="班次名稱">{id => <input id={id} maxLength={40} value={edit.label} onChange={e => setEdit({...edit, label:e.target.value})} />}</Field>
+          {creating && <Field label="服務日期">{id => <input id={id} type="date" min={app.today} max={addDays(app.today, 7)} value={edit.service_date} onChange={e => setEdit({...edit, service_date:e.target.value})} />}</Field>}
           <p>儲存後表定發車時間：{times[0] || '待填'}（與第一站同步）。</p>
           {times.some((t, i) => !t || (i > 0 && t <= times[i - 1])) && <p role="alert">請填妥各站時間，後一站須晚於前一站。</p>}
           {edit.scheduled_arrivals.map((a, i) => (
@@ -926,7 +945,7 @@ function Schedule({ c }: { c: Ctx }) {
           <label className="radio">
             <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
             這個班次照常排定（取消勾選代表停用，不同於臨時取消）
-          </label>
+          </label></>}
         </Dialog>
       )}
     </div>

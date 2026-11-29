@@ -35,6 +35,7 @@ export interface DemoState {
   incidents: Incident[]
   announcements: Announcement[]
   audit: AuditLog[]
+  addedTrips?: ScheduledTrip[]
   overrides: Record<string, TripOverride>
   device: DeviceHistoryItem[]
   joined: string[]
@@ -128,7 +129,7 @@ export class DemoAdapter implements DataAdapter {
   }
 
   private trips(): ScheduledTrip[] {
-    return demoTrips(serviceDate(this.now()), this.s.overrides)
+    return [...demoTrips(serviceDate(this.now()), this.s.overrides), ...(this.s.addedTrips ?? []).map(t => ({ ...t, ...this.s.overrides[t.id] }))]
   }
 
   async getSnapshot(): Promise<Snapshot> {
@@ -232,6 +233,11 @@ export class DemoAdapter implements DataAdapter {
     for (const inc of this.s.incidents) {
       const t = trips.find((x) => x.id === inc.trip_id)
       const st = this.s.statuses.find((s) => s.trip_id === inc.trip_id)
+      const transitions = this.s.audit.filter(l => l.action === 'update_incident' && l.target_id === inc.id && l.after !== l.before)
+        .reverse().flatMap(l => {
+          const state = Object.keys(INCIDENT_PUBLIC_TEXT).find(key => JSON.stringify(key) === l.after) as Incident['state'] | undefined
+          return state ? [{at:l.at, text:INCIDENT_PUBLIC_TEXT[state]}] : []
+        })
       items.push({
         date: t?.service_date ?? serviceDate(inc.created_at),
         route_id: t?.route_id ?? '',
@@ -243,7 +249,7 @@ export class DemoAdapter implements DataAdapter {
         // same rule as the live database: staff notes stay internal, history only shows the state change
         updates: [
           { at: inc.created_at, text: '收到學生回報' },
-          ...(inc.state === 'open' ? [] : [{ at: inc.updated_at, text: INCIDENT_PUBLIC_TEXT[inc.state] }]),
+          ...(transitions.length ? transitions : inc.state === 'open' ? [] : [{ at: inc.updated_at, text: INCIDENT_PUBLIC_TEXT[inc.state] }]),
         ],
       })
     }
@@ -434,6 +440,20 @@ export class DemoAdapter implements DataAdapter {
         self.log('retract_announcement', 'announcement', id, `撤銷公告：${a.title}（${sanitizeText(reason)}）`, before, 'retracted')
         return done(undefined)
       },
+      async createTrip(t: ScheduledTrip) {
+        self.need('manage_schedule')
+        const ordered = DEMO_ROUTE_STOPS.filter(s => s.route_id === t.route_id).sort((a,b) => a.stop_order - b.stop_order)
+        const valid = t.label.trim() && t.label.trim().length <= 40 && t.service_date >= serviceDate(self.now())
+          && t.scheduled_arrivals.length > 0 && t.scheduled_arrivals.every((a, i, all) => {
+            const index = ordered.findIndex(s => s.stop_id === a.stop_id)
+            return index >= 0 && serviceDate(a.time) === t.service_date && (!i ||
+              (index > ordered.findIndex(s => s.stop_id === all[i-1].stop_id) && Date.parse(a.time) > Date.parse(all[i-1].time)))
+          })
+        if (!valid || self.trips().some(x => x.id === t.id)) throw new Error('請確認班次名稱、日期及站點時間。')
+        self.s.addedTrips = [...(self.s.addedTrips ?? []), {...t, scheduled_departure: t.scheduled_arrivals[0].time}]
+        self.log('create_trip', 'trip', t.id, '新增班次：' + t.label)
+        return done(undefined)
+      },
       async saveTrip(t: ScheduledTrip) {
         self.need('manage_schedule')
         const prev = self.trips().find((x) => x.id === t.id)
@@ -448,6 +468,17 @@ export class DemoAdapter implements DataAdapter {
         }
         self.log('save_trip', 'trip', t.id, `修改班表：${prev.label}${t.active ? '' : '（停用）'}`)
         return done(undefined)
+      },
+      async dailyAnomalyCount() {
+        self.need('view_audit')
+        const today = serviceDate(self.now())
+        const ids = new Set(self.s.statuses.filter(s => serviceDate(s.updated_at) === today &&
+          ['confirmed_delayed','confirmed_cancelled'].includes(s.status)).map(s => s.trip_id))
+        for (const l of self.s.audit) {
+          if (l.action === 'set_trip_status' && serviceDate(l.at) === today &&
+            ['"confirmed_delayed"','"confirmed_cancelled"'].includes(l.after ?? '')) ids.add(l.target_id)
+        }
+        return ids.size
       },
       async listAudit() {
         self.need('view_audit')

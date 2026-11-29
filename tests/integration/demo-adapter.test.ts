@@ -252,3 +252,19 @@ test('展示資料只存在這台裝置；超過 12 小時的舊資料會重新�
     s.restore()
   }
 })
+
+test('新增班次需要管理權限，複製後獨立停用', async () => {
+  const { ad } = make()
+  const { trip } = await view(ad)
+  assert.ok(trip)
+  const copy = {...trip, id:'extra', label:'加班車'}
+  const api = ad.admin()
+  await assert.rejects(() => api.createTrip(copy))
+  ad.demoSignIn('staff')
+  await api.createTrip(copy)
+  await assert.rejects(() => api.createTrip(copy))
+  await api.saveTrip({...copy, active:false})
+  const snap = await ad.getSnapshot()
+  assert.equal(snap.trips.find(t => t.id === copy.id)?.active, false)
+  assert.equal(snap.trips.find(t => t.id === trip.id)?.active, true)
+})
