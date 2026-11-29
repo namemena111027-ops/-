@@ -57,7 +57,7 @@ reset role;
 -- ── student 1 (anonymous auth account) ──
 set role authenticated;
 select set_config('request.jwt.claim.sub', 'a0000000-0000-4000-8000-000000000001', false);
-select t.throws($$select public.create_trip('bad','r1',public.taipei_today(),'加班車',true,'[]')$$, '42501', '學生無法新增班次');
+select t.throws($$select public.create_trip('bad','r1',(now() at time zone 'Asia/Taipei')::date,'加班車',true,'[]')$$, '42501', '學生無法新增班次');
 select t.ok(public.my_role() = 'student', '匿名帳號的角色為一般使用者');
 select t.ok((public.submit_report('t1', 's1', 'not_arrived') ->> 'kind') = 'created', '學生可以送出回報');
 select t.ok((public.submit_report('t1', 's1', 'not_arrived') ->> 'kind') = 'duplicate', '10 分鐘內同站重複回報會被擋下');
@@ -132,8 +132,8 @@ select public.save_trip('t2', '測試班次二（修改）', true, (select sched
 select t.ok((select label from public.scheduled_trips where id = 't2') = '測試班次二（修改）', '校方可以修改班表');
 select t.ok((select count(*) from public.audit_logs) = 7, '每個成功的校方操作都寫入一筆稽核紀錄（失敗的不寫）');
 select t.ok((select bool_and(actor_role = '測試校方人員' and actor_id is not null) from public.audit_logs), '稽核紀錄包含操作者與角色');
-select public.create_trip('extra','r1',public.taipei_today()+1,'加班車',true,
-  jsonb_build_array(jsonb_build_object('stop_id','s1','time',(public.taipei_today()+1)::text || 'T07:00:00+08:00')));
+select public.create_trip('extra','r1',(now() at time zone 'Asia/Taipei')::date+1,'加班車',true,
+  jsonb_build_array(jsonb_build_object('stop_id','s1','time',((now() at time zone 'Asia/Taipei')::date+1)::text || 'T07:00:00+08:00')));
 select t.ok((select active from public.scheduled_trips where id='extra'), '校方可以新增班次');
 reset role;
 
