@@ -110,19 +110,22 @@ export function HomePage() {
 function Home({ snapshot, now, today, connection, contact, setContact }: { snapshot: Snapshot; now: Date; today: string; connection: ReturnType<typeof useApp>['connection']; contact: boolean; setContact: (v: boolean) => void }) {
   const { refresh } = useApp()
   const [syncing, setSyncing] = useState(false)
-  const [message, setMessage] = useState('')
+  const [feedback, setFeedback] = useState({ context: '', text: '' })
   const sel = useSelection(snapshot)
   const stop = snapshot.stops.find((s) => s.id === sel.stopId) ?? null
-  const trip = pickRelevantTrip(snapshot.trips, sel.routeId, now, today)
+  const trip = pickRelevantTrip(snapshot.trips.filter(t => t.scheduled_arrivals.some(a => a.stop_id === sel.stopId)), sel.routeId, now, today)
   const status = statusFor(snapshot, trip?.id)
   const d = deriveDisplay({ trip, status, now, connection, today })
+  const context = JSON.stringify([sel.routeId, sel.stopId, trip?.id])
   async function sync() {
     setSyncing(true)
     try {
       const next = await refresh(true)
-      const nextStatus = statusFor(next, trip?.id)
-      setMessage(!next ? '目前無法取得最新資料。' : JSON.stringify(nextStatus) === JSON.stringify(status)
-        ? '已重新取得資料，這個班次暫無新的車況。' : '已取得更新的班次車況。')
+      const nextTrip = next && pickRelevantTrip(next.trips.filter(t => t.scheduled_arrivals.some(a => a.stop_id === sel.stopId)), sel.routeId, now, today)
+      const unchanged = nextTrip?.id === trip?.id && JSON.stringify(statusFor(next, nextTrip?.id)) === JSON.stringify(status)
+      setFeedback({context: JSON.stringify([sel.routeId, sel.stopId, next ? nextTrip?.id : trip?.id]), text: !next ? '目前無法取得最新資料。' : unchanged
+        ? '已重新取得資料，這個班次暫無新的車況。' : '已取得更新的班次車況。'})
+
     } finally {
       setSyncing(false)
     }
@@ -131,13 +134,12 @@ function Home({ snapshot, now, today, connection, contact, setContact }: { snaps
   const canReport = !!w && trip?.service_date === today && now >= w.opens && now <= w.closes && connection.state !== 'offline'
   const reportFirst = canReport && (d.kind === 'unconfirmed' || d.kind === 'delayed' || d.kind === 'stale')
   const reportHref = `#/report?route=${encodeURIComponent(sel.routeId)}&trip=${encodeURIComponent(trip?.id ?? '')}&stop=${encodeURIComponent(sel.stopId)}`
+  const routeHref = '#/routes/' + encodeURIComponent(sel.routeId) + (trip ? '?trip=' + encodeURIComponent(trip.id) : '')
   const summaries = snapshot.report_summaries.filter((s) => s.trip_id === trip?.id)
   const anns = snapshot.announcements.filter((a) => isAnnouncementActive(a, now) && a.affected_routes.includes(sel.routeId)).slice(0, 3)
   return (
     <>
-      <PageHeader eyebrow="校車可能會遲到，但資訊不應該失聯。" title="今天的校車">
-        知道車況，少一點不確定。
-      </PageHeader>
+      <PageHeader title="今天的校車" />
       <div className="home-grid">
         <div className="col-main">
           <Surface className="picker" radius={22}>
@@ -175,27 +177,30 @@ function Home({ snapshot, now, today, connection, contact, setContact }: { snaps
             connection={connection}
             actions={
               <>
-                <Button size="sm" disabled={syncing} onClick={() => void sync()}>{syncing ? '同步中…' : '重新取得車況'}</Button>
-                <p className="small muted" role="status">{message} 最近成功同步：{fmtTime(connection.lastSyncAt)}</p>
                 {reportFirst ? (
-                  <LinkButton href={reportHref} variant="primary" size="lg" block>
+                  <LinkButton href={reportHref + '&from=home&type=not_arrived'} variant="primary"  size="lg" block>
                     回報校車未到
                   </LinkButton>
                 ) : (
-                  <LinkButton href={`#/routes/${encodeURIComponent(sel.routeId)}`} variant="primary" size="lg" block>
-                    查看車況
+                  <LinkButton href={routeHref} variant="primary" size="lg" block>
+                    查看班次與停靠站
                   </LinkButton>
                 )}
                 <div className="btn-row">
                   {reportFirst ? (
-                    <LinkButton href={`#/routes/${encodeURIComponent(sel.routeId)}`}>查看車況</LinkButton>
+                    <LinkButton href={routeHref}>查看班次與停靠站</LinkButton>
                   ) : canReport ? (
-                    <LinkButton href={reportHref}>回報異常</LinkButton>
+                    <LinkButton href={reportHref + '&from=home'}>回報異常</LinkButton>
                   ) : null}
                   <Button onClick={() => setContact(true)}>
                     <IconPhone size={18} /> 聯絡校方
                   </Button>
                 </div>
+                <div className="btn-row sync-row">
+                  <Button size="sm" disabled={syncing} onClick={() => void sync()}>{syncing ? '同步中…' : '重新取得車況'}</Button>
+                  <span className="small muted">最近成功同步：{fmtTime(connection.lastSyncAt)}</span>
+                </div>
+                <span className="small" role="status">{feedback.context === context ? feedback.text : ''}</span>
               </>
             }
           />

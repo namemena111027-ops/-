@@ -69,11 +69,11 @@ test('學生回報：從首頁一鍵帶入路線、站點與班次，送出後�
     await follow(page, () => page.getByRole('link', { name: '回報校車未到' }).click())
     await ready(page)
     assert.equal(await h1(page), '回報校車狀況')
-    assert.equal(await page.locator('.step.done').count(), 3, '路線、站點、班次已帶入')
+    assert.ok(await page.getByRole('heading', {name:'回報對象'}).isVisible())
+    assert.ok(await page.getByText(/示範站 A｜上學班次・本站表定/).isVisible())
     const send = page.getByRole('button', { name: '送出回報' })
-    assert.equal(await send.isDisabled(), true)
-    await page.getByRole('group', { name: '問題類型' }).getByRole('button', { name: /車輛尚未抵達/ }).click()
-    assert.equal(await page.getByRole('group', { name: '問題類型' }).getByRole('button', { name: /車輛尚未抵達/ }).getAttribute('aria-pressed'), 'true')
+    assert.equal(await send.isEnabled(), true)
+    assert.ok(await page.getByRole('button', {name:'更改問題類型'}).isVisible())
     await send.click()
     await page.getByRole('heading', { level: 1, name: '已收到你的回報' }).waitFor()
     assert.ok(await page.getByText('這不代表校方已確認延誤或停駛').isVisible())
@@ -84,7 +84,6 @@ test('學生回報：從首頁一鍵帶入路線、站點與班次，送出後�
     // same place again within 10 minutes
     await follow(page, () => page.getByRole('link', { name: '回報校車未到' }).click())
     await ready(page)
-    await page.getByRole('group', { name: '問題類型' }).getByRole('button', { name: /車輛尚未抵達/ }).click()
     assert.ok(await page.getByText('已經有人回報相同情況').isVisible())
     await page.getByRole('button', { name: '我也遇到相同情況' }).click()
     await page.getByRole('heading', { level: 1, name: '你剛剛已經回報過' }).waitFor()
@@ -102,7 +101,6 @@ test('「我也遇到」：加入其他同學的回報，而不是新增重複�
     assert.ok(await page.getByText(/近期收到 4 人回報「尚未見到校車」，尚未經校方確認/).first().isVisible())
     await follow(page, () => page.getByRole('link', { name: '回報校車未到' }).click())
     await ready(page)
-    await page.getByRole('group', { name: '問題類型' }).getByRole('button', { name: /車輛尚未抵達/ }).click()
     await page.getByRole('button', { name: '我也遇到相同情況' }).click()
     await page.getByRole('heading', { level: 1, name: '已加入相同的回報' }).waitFor()
     await follow(page, () => page.getByRole('link', { name: '回到首頁查看車況' }).click())
@@ -262,4 +260,23 @@ test('切到其他通知分類保留未讀，展開只標記該則公告', async
   } finally {
     await close()
   }
+})
+
+test('查看明天班次的站點後，站點與返回路線都保留同一班次', async () => {
+  const {page, close} = await open(MOBILE, '/routes/demo-am')
+  try {
+    await page.getByRole('button', {name:/明天/}).click()
+    const station = page.locator('.tl-link').first()
+    const url = await station.getAttribute('href')
+    assert.ok(url && url.includes('trip='))
+    const expected = new URLSearchParams(url.split('?')[1]).get('trip')
+    await follow(page, () => station.click())
+    const section = page.locator('.stop-route').first()
+    await section.getByText(/明天 上學班次/).waitFor()
+    assert.equal(await section.getByRole('link', {name:'回報校車未到'}).count(),0)
+    await follow(page, () => section.getByRole('link', {name:'查看班次與停靠站'}).click())
+    assert.equal(new URLSearchParams(page.url().split('?')[1]).get('trip'),expected)
+    await page.reload()
+    await page.locator('.status-meta').getByText(/明天 上學班次/).waitFor()
+  } finally { await close() }
 })

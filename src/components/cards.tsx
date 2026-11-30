@@ -203,7 +203,7 @@ export function StatusTimeline({ trip, stops, status, now, highlight }: { trip: 
         return (
           <li key={a.stop_id} className={cx('tl-item', passed && 'passed', highlight === a.stop_id && 'hl')}>
             <span className="tl-dot" aria-hidden="true" />
-            <Link to={`/stops/${encodeURIComponent(a.stop_id)}?route=${encodeURIComponent(trip.route_id)}`} className="tl-link">
+            <Link to={`/stops/${encodeURIComponent(a.stop_id)}?route=${encodeURIComponent(trip.route_id)}&trip=${encodeURIComponent(trip.id)}`} className="tl-link">
               <span className="tl-name">{st?.name ?? a.stop_id}</span>
               <span className="tl-time">
                 <small>表定</small> {fmtTime(a.time)}

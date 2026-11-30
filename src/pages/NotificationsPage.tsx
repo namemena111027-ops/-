@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useApp } from '../app/AppState'
 import { PageHeader } from '../components/layout'
 import { AnnouncementCard, ReportSummaryCard } from '../components/cards'
-import { EmptyState, ErrorState, LoadingState, Segmented, Surface } from '../components/ui'
+import { Button, EmptyState, ErrorState, LoadingState, Segmented, Surface } from '../components/ui'
 import { IconInfo } from '../components/icons'
 import { announcementView } from '../lib/announcements'
 import { fmtDateTime } from '../lib/time'
@@ -24,6 +24,10 @@ export function NotificationsPage() {
   })
   const myRoute = prefs.routeId ?? snapshot.routes[0]?.id
   const reports = snapshot.report_summaries.filter(s => scope === 'all' || snapshot.trips.some(t => t.id === s.trip_id && t.route_id === myRoute))
+  const filterLabels = [snapshot.routes.find(r => r.id === routeId)?.name,
+    snapshot.trips.find(t => t.id === tripId)?.label,
+    severity === 'critical' ? '重大' : severity === 'warning' ? '提醒' : severity === 'info' ? '一般' : ''].filter(Boolean)
+  const resetFilters = () => { setRouteId(''); setTripId(''); setSeverity('') }
   const show = (f: Filter) => filter === 'all' || filter === f
   return (
     <>
@@ -47,11 +51,15 @@ export function NotificationsPage() {
             <h2 id="n-off" className="section-title">
               校方正式公告
             </h2>
-            <details><summary>篩選公告</summary>
+            <details><summary>篩選公告{filterLabels.length ? '・' + filterLabels.join('、') : ''}</summary>
               <label className="select">影響路線<select value={routeId} onChange={e => {setRouteId(e.target.value); setTripId('')}}><option value="">全部路線</option>{snapshot.routes.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
               <label className="select">指定班次<select value={tripId} onChange={e => setTripId(e.target.value)}><option value="">全部班次</option>{snapshot.trips.filter(t => !routeId || t.route_id === routeId).map(t => <option key={t.id} value={t.id}>{t.service_date} {t.label}</option>)}</select></label>
               <label className="select">重要程度<select value={severity} onChange={e => setSeverity(e.target.value)}><option value="">全部程度</option><option value="critical">重大</option><option value="warning">提醒</option><option value="info">一般</option></select></label>
             </details>
+            {filterLabels.length > 0 && <div className="btn-row">
+              <span className="small" role="status">符合條件的公告共 {official.length} 則</span>
+              <Button size="sm" onClick={resetFilters}>清除公告篩選</Button>
+            </div>}
             {official.length ? (
               official.map((a) => (
                 <div key={a.id} className="unread-wrap">
@@ -60,7 +68,7 @@ export function NotificationsPage() {
                 </div>
               ))
             ) : (
-              <EmptyState title="目前沒有校方公告" />
+              <EmptyState title={filterLabels.length ? '沒有符合這組條件的公告' : '目前沒有校方公告'} />
             )}
           </section>
         )}
@@ -73,7 +81,7 @@ export function NotificationsPage() {
             {reports.length ? (
               reports.map((s) => <ReportSummaryCard key={s.report_id} s={s} stops={snapshot.stops} />)
             ) : (
-              <EmptyState title="目前沒有有效的學生回報" />
+              <EmptyState title={scope === 'mine' ? '我的路線目前沒有有效回報' : '目前沒有有效的學生回報'} action={scope === 'mine' && <Button size="sm" onClick={() => setScope('all')}>查看全部路線回報</Button>} />
             )}
           </section>
         )}
@@ -93,6 +101,7 @@ export function NotificationsPage() {
                 </div>
               </Surface>
             )}
+            {connection.state !== 'offline' && !snapshot.notices.length && <EmptyState title="目前沒有系統通知" />}
             {snapshot.notices.map((n) => (
               <Surface as="article" key={n.id} radius={20} className="notice notice-system">
                 <div className="notice-inner">

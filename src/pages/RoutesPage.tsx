@@ -1,9 +1,8 @@
-import { useState } from 'react'
 import { useApp } from '../app/AppState'
 import { PageHeader } from '../components/layout'
 import { AnnouncementCard, ReportSummaryCard, RouteCard, statusFor, StatusTimeline, TripStatusCard } from '../components/cards'
 import { EmptyState, ErrorState, LinkButton, LoadingState, Segmented, StatusBadge, Surface } from '../components/ui'
-import { Link } from '../app/router'
+import { Link, navigate, useRoute } from '../app/router'
 import { deriveDisplay, pickRelevantTrip } from '../lib/status'
 import { validateReport } from '../lib/reports'
 import { isAnnouncementActive } from '../lib/announcements'
@@ -48,15 +47,22 @@ export function RoutesPage() {
 export function RouteDetailPage({ id }: { id: string }) {
   const { app, gate } = useSnapshotOrState()
   const snap = app.snapshot
-  const [day, setDay] = useState('')
-  const [tripId, setTripId] = useState<string | null>(null)
+  const query = useRoute().query
+  const tripId = query.get('trip')
+  function select(date: string, trip?: string) {
+    const params = new URLSearchParams({date})
+    if (trip) params.set('trip', trip)
+    navigate('/routes/' + encodeURIComponent(id) + '?' + params, {replace:true})
+  }
   if (gate || !snap) return gate
   const route = snap.routes.find((r) => r.id === id)
   if (!route) return <EmptyState title="找不到這條路線" action={<LinkButton href="#/routes">回到路線列表</LinkButton>} />
   const { now, today, connection } = app
   const tomorrow = addDays(today, 1)
   const relevant = pickRelevantTrip(snap.trips, id, now, today)
-  const date = day === 'today' ? today : day === 'tomorrow' ? tomorrow : day || relevant?.service_date || today
+  const chosen = snap.trips.find(t => t.route_id === id && t.active && t.id === tripId)
+  const requestedDate = query.get('date')
+  const date = chosen?.service_date ?? (requestedDate && (requestedDate === today || requestedDate === tomorrow || snap.trips.some(t => t.route_id === id && t.service_date === requestedDate && t.active)) ? requestedDate : relevant?.service_date ?? today)
   const extraDates = [...new Set(snap.trips.filter(t => t.route_id === id && t.active && t.service_date > tomorrow).map(t => t.service_date))].sort()
   const trips = snap.trips.filter(t => t.route_id === id && t.service_date === date && t.active)
   const trip = trips.find((t) => t.id === tripId) ?? (relevant && relevant.service_date === date ? relevant : trips[0]) ?? null
@@ -77,18 +83,15 @@ export function RouteDetailPage({ id }: { id: string }) {
               { value: 'today', label: `今天` },
               { value: 'tomorrow', label: `明天（表定）` },
             ]}
-            onChange={(v) => {
-              setDay(v)
-              setTripId(null)
-            }}
+            onChange={v => select(v === 'today' ? today : tomorrow)}
           />
-          {extraDates.length > 0 && <label className="select">其他排定日期<select value={extraDates.includes(date) ? date : ''} onChange={e => {setDay(e.target.value || 'today'); setTripId(null)}}>
+          {extraDates.length > 0 && <label className="select">其他排定日期<select value={extraDates.includes(date) ? date : ''} onChange={e => select(e.target.value || today)}>
             <option value="">選擇日期</option>{extraDates.map(d => <option key={d}>{d}</option>)}
           </select></label>}
           {trips.length > 1 && (
             <div className="trip-pills" role="group" aria-label="選擇班次">
               {trips.map((t) => (
-                <button key={t.id} type="button" aria-pressed={t.id === trip?.id} className={t.id === trip?.id ? 'on' : ''} onClick={() => setTripId(t.id)}>
+                <button key={t.id} type="button" aria-pressed={t.id === trip?.id} className={t.id === trip?.id ? 'on' : ''} onClick={() => select(date, t.id)}>
                   {t.label} {fmtTime(t.scheduled_departure)}
                 </button>
               ))}
@@ -129,6 +132,7 @@ export function RouteDetailPage({ id }: { id: string }) {
 export function StopDetailPage({ id, routeHint }: { id: string; routeHint: string | null }) {
   const { app, gate } = useSnapshotOrState()
   const snap = app.snapshot
+  const tripHint = useRoute().query.get('trip')
   if (gate || !snap) return gate
   const stop = snap.stops.find((s) => s.id === id)
   if (!stop) return <EmptyState title="找不到這個站點" action={<LinkButton href="#/routes">回到路線列表</LinkButton>} />
@@ -144,7 +148,8 @@ export function StopDetailPage({ id, routeHint }: { id: string; routeHint: strin
       <div className="stack">
         {ordered.map((rid) => {
           const route = snap.routes.find((r) => r.id === rid)
-          const trip = pickRelevantTrip(snap.trips.filter(t => t.scheduled_arrivals.some(a => a.stop_id === id)), rid, now, today)
+          const serving = snap.trips.filter(t => t.active && t.route_id === rid && t.scheduled_arrivals.some(a => a.stop_id === id))
+          const trip = serving.find(t => t.id === tripHint) ?? pickRelevantTrip(serving, rid, now, today)
           const status = statusFor(snap, trip?.id)
           const d = deriveDisplay({ trip, status, now, connection, today })
           const at = trip?.scheduled_arrivals.find((a) => a.stop_id === id)?.time
@@ -172,10 +177,10 @@ export function StopDetailPage({ id, routeHint }: { id: string; routeHint: strin
                 <ReportSummaryCard key={s.report_id} s={s} stops={snap.stops} />
               ))}
               <div className="btn-row">
-                {reason ? <p className="small">{reason}</p> : <LinkButton href={`#/report?route=${encodeURIComponent(rid)}&trip=${encodeURIComponent(trip?.id ?? '')}&stop=${encodeURIComponent(id)}`} variant="primary">
+                {reason ? <p className="small">{reason}</p> : <LinkButton href={`#/report?route=${encodeURIComponent(rid)}&trip=${encodeURIComponent(trip?.id ?? '')}&stop=${encodeURIComponent(id)}&from=stop&type=not_arrived`} variant="primary">
                   回報校車未到
                 </LinkButton>}
-                <LinkButton href={`#/routes/${encodeURIComponent(rid)}`}>路線詳細</LinkButton>
+                <LinkButton href={`#/routes/${encodeURIComponent(rid)}${trip ? '?trip=' + encodeURIComponent(trip.id) : ''}`}>查看班次與停靠站</LinkButton>
               </div>
             </Surface>
           )

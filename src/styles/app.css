@@ -1551,3 +1551,12 @@ ul.field-err {
 @media (forced-colors: active) {
   :focus-visible { outline: 3px solid Highlight !important; outline-offset: -4px; }
 }
+
+.sync-row {
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.status-actions > [role='status']:empty { display: none; }
+.choice:disabled { cursor: default; color: var(--mu); }
