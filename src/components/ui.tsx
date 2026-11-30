@@ -70,8 +70,9 @@ export const Surface = forwardRef(function Surface({ as = 'div', radius = 22, el
   return createElement(
     as,
     { ref: setRef, className: cx('sf', elevated && 'sf-elev', tone && `tone-${tone}`, className), style: { '--r': `${radius}px`, ...style } as CSSProperties, ...rest },
-    elevated ? <span className="sf-shadow" aria-hidden="true" /> : null,
-    <span className="sf-bg" ref={bg} aria-hidden="true" />,
+    elevated
+      ? <span className="sf-shadow" aria-hidden="true"><span className="sf-bg" ref={bg} /></span>
+      : <span className="sf-bg" ref={bg} aria-hidden="true" />,
     children,
   )
 })
@@ -241,7 +242,7 @@ export function Dialog({ open, onClose, title, children, footer, wide }: { open:
       }}
     >
       <div className="dlg-panel" ref={panel} style={{ '--r': '26px' } as CSSProperties}>
-        <span className="sf-bg" ref={panelBg} aria-hidden="true" />
+        <span className="sf-shadow" aria-hidden="true"><span className="sf-bg" ref={panelBg} /></span>
         <h2 id={titleId} className="dlg-title">
           {title}
         </h2>
@@ -296,6 +297,12 @@ export function useAutoHeight<T extends HTMLElement>(dep: unknown) {
     }
     anim.onfinish = restore
     anim.oncancel = restore
+    return () => {
+      anim.oncancel = null
+      anim.onfinish = null
+      anim.cancel()
+      restore()
+    }
   }, [dep])
   return ref
 }

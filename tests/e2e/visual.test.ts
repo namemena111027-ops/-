@@ -165,7 +165,7 @@ test('連續圓角只套用在背景層：內容與焦點框不會被裁切，�
       const hosts = [...document.querySelectorAll<HTMLElement>('.sf, .btn')].filter((h) => h.getBoundingClientRect().width > 0)
       const out = { hosts: hosts.length, shaped: 0, hostClipped: [] as string[], noFallback: [] as string[] }
       for (const h of hosts) {
-        const bg = [...h.children].find((c) => c.classList.contains('sf-bg')) as HTMLElement | undefined
+        const bg = h.querySelector(':scope > .sf-bg, :scope > .sf-shadow > .sf-bg') as HTMLElement | undefined
         if (!bg) continue
         const hcs = getComputedStyle(h)
         if (hcs.clipPath !== 'none' || hcs.overflow === 'hidden' || hcs.overflow === 'clip') out.hostClipped.push(h.className)
@@ -198,7 +198,7 @@ test('不支援 clip-path: path() 時，背景仍以 C 型遮罩繪製', async (
     await p2.locator('main h1').waitFor()
     const r = await p2.evaluate(() => {
       const bgs = [...document.querySelectorAll<HTMLElement>('.sf-bg')].filter((b) => b.getBoundingClientRect().width > 0)
-      return { n: bgs.length, shaped: bgs.filter((b) => b.dataset.shaped).length, masked: bgs.filter(b => getComputedStyle(b).maskImage.includes('data:image/svg+xml') && getComputedStyle(b).borderTopLeftRadius === '0px').length }
+      return { n: bgs.length, shaped: bgs.filter((b) => b.dataset.shaped).length, masked: bgs.filter(b => (getComputedStyle(b).maskImage + getComputedStyle(b).getPropertyValue('-webkit-mask-box-image-source')).includes('data:image/svg+xml') && getComputedStyle(b).borderTopLeftRadius === '0px').length }
     })
     assert.ok(r.n > 5)
     assert.equal(r.shaped, 0)
@@ -214,7 +214,7 @@ test('元素尺寸改變時圓角路徑跟著更新（不會出現錯位或延�
     const measure = () =>
       page.evaluate(() => {
         const card = document.querySelector<HTMLElement>('.status-card')!
-        const bg = [...card.children].find((c) => c.classList.contains('sf-bg')) as HTMLElement
+        const bg = card.querySelector(':scope > .sf-bg, :scope > .sf-shadow > .sf-bg') as HTMLElement
         const d = getComputedStyle(bg).clipPath.match(/path\("(.*)"\)/)?.[1] ?? ''
         const ns = 'http://www.w3.org/2000/svg'
         const svg = document.createElementNS(ns, 'svg')
@@ -298,12 +298,12 @@ test('站點欄位、徽章與小按鈕使用 C 型角，車況卡背景不再�
     for (const sel of ['.mode-chip', '.badge', '.chip', '.select select']) {
       const shape = await page.locator(sel).first().evaluate(el => {
         const css = getComputedStyle(el)
-        return { radius: css.borderTopLeftRadius, mask: css.maskImage }
+        return { radius: css.borderTopLeftRadius, mask: css.maskImage + css.getPropertyValue('-webkit-mask-box-image-source') }
       })
       assert.equal(shape.radius, '0px', sel)
       assert.match(shape.mask, /data:image\/svg\+xml/, sel)
     }
-    assert.equal(await page.locator('.status-card > .sf-bg').evaluate(el => getComputedStyle(el).borderTopLeftRadius), '0px')
+    assert.equal(await page.locator('.status-card > .sf-shadow > .sf-bg').evaluate(el => getComputedStyle(el).borderTopLeftRadius), '0px')
     const button = page.getByRole('button', {name:'重新取得車況'})
     await button.focus()
     await button.press('Enter')
@@ -350,5 +350,97 @@ test('segmented indicators stay inside the track throughout interrupted transiti
     } finally {
       await close()
     }
+  }
+})
+
+test('公告編輯、預覽與短視窗捲動時，四角外側沒有亮線', async () => {
+  const { page, close } = await open({ ...MOBILE, viewport: { width: 439, height: 796 }, deviceScaleFactor: 3, colorScheme: 'light' })
+  try {
+    await enterDemoAdmin(page)
+    await go(page, '/admin/announcements')
+    await page.getByRole('button', { name: '新增公告' }).click()
+    const dialog = page.getByRole('dialog')
+    const panel = dialog.locator('.dlg-panel')
+    await page.addStyleTag({content: '.dlg::backdrop {background: #202020; backdrop-filter:none}'})
+    for (const state of ['edit', 'short', 'preview']) {
+      if (state === 'short') {
+        await page.setViewportSize({width: 375, height: 485})
+        assert.ok(await dialog.locator('.dlg-body').evaluate(el => {
+          el.scrollTop = el.scrollHeight
+          return el.scrollTop > 0
+        }))
+        assert.ok(await dialog.getByRole('button', {name: '取消'}).isVisible())
+      }
+      if (state === 'preview') {
+        await dialog.getByLabel('標題', {exact: true}).fill('校車公告測試')
+        await dialog.getByLabel('內容', {exact: true}).fill('本次公告用於確認手機上的預覽畫面。')
+        const routes = dialog.getByRole('group', {name:'影響路線'}).getByRole('checkbox')
+        const afternoon = dialog.getByRole('group', {name:'影響班次'}).getByRole('checkbox', {name:/放學/}).first()
+        await routes.first().check()
+        await routes.last().check()
+        await afternoon.check()
+        await routes.last().uncheck()
+        await routes.last().check()
+        assert.equal(await afternoon.isChecked(), false)
+        await routes.last().uncheck()
+        await dialog.getByRole('button', {name:'預覽並確認'}).click()
+        await dialog.getByRole('heading', {name:'確認發布'}).waitFor()
+      }
+      await panel.locator(':scope > .sf-bg[data-shaped], :scope > .sf-shadow > .sf-bg[data-shaped]').waitFor()
+      const shot = await panel.screenshot({animations: 'disabled'})
+      const result = await page.evaluate(async data => {
+        const img = new Image()
+        img.src = 'data:image/png;base64,' + data
+        await img.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = img.width
+        canvas.height = img.height
+        const ctx = canvas.getContext('2d')!
+        ctx.drawImage(img, 0, 0)
+        const pixels = ctx.getImageData(0, 0, img.width, img.height).data
+        const red = (x:number, y:number) => pixels[(y * img.width + x) * 4]
+        let brightest = 0
+        for (let x = 0; x < 12; x++) for (let y = 0; y < 12; y++) {
+          for (const i of [x,img.width-1-x]) for (const j of [y,img.height-1-y]) {
+            brightest = Math.max(brightest, red(i,j))
+          }
+        }
+        return { brightest, fill: red(Math.floor(img.width/2), 9) }
+      }, shot.toString('base64'))
+      assert.ok(result.brightest < 75 && result.fill > 210, state + JSON.stringify(result))
+    }
+    await dialog.getByRole('button', {name: '返回修改'}).click()
+    assert.equal(await dialog.getByLabel('標題', {exact:true}).inputValue(), '校車公告測試')
+  } finally {
+    await close()
+  }
+})
+
+test('各管理對話框的背景與陰影共用輪廓，重開撤銷視窗清除未送出的原因', async () => {
+  const {page, close} = await open(MOBILE)
+  try {
+    await pickScenario(page, '公告發布錯誤後更正')
+    await enterDemoAdmin(page)
+    for (const [section, buttons] of [
+      ['trips', ['更新狀態']], ['schedule', ['編輯', '複製班次']],
+      ['announcements', ['新增公告', '更正', '撤銷', '撤銷']],
+    ] as const) {
+      await go(page, '/admin/' + section)
+      for (const name of buttons) {
+        await page.getByRole('button', {name, exact:true}).first().click()
+        const dialog = page.getByRole('dialog')
+        await dialog.locator('.dlg-panel > .sf-shadow > .sf-bg[data-shaped]').waitFor()
+        assert.equal(await dialog.locator('.dlg-panel').evaluate(el => getComputedStyle(el, '::before').content), 'none')
+        if (name === '撤銷') {
+          const reason = dialog.getByRole('textbox')
+          assert.equal(await reason.inputValue(), '')
+          await reason.fill('測試取消後的草稿')
+        }
+        await page.keyboard.press('Escape')
+        await dialog.waitFor({state: 'hidden'})
+      }
+    }
+  } finally {
+    await close()
   }
 })

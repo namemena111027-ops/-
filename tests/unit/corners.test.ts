@@ -131,3 +131,25 @@ test('C 型轉角的曲率從直邊連續升至對角線，避免中央凹谷', 
     last = curvature
   }
 })
+
+test('分數像素、狹長形及飽和半徑的四個角使用相同曲線，中央接點切線與曲率連續', () => {
+  for (const [w,h,r] of [...sizes, [439.375, 796.625, 26], [86.5, 19.25, 24]]) {
+    const {pts} = points(continuousRect(w,h,r))
+    const unitTangent = (a:Pt,b:Pt) => {
+      const dx = b[0]-a[0], dy = b[1]-a[1]
+      const length = Math.hypot(dx,dy)
+      return [dx/length, dy/length]
+    }
+    const cross = (a:Pt,b:Pt,c:Pt) => (b[0]-a[0])*(c[1]-b[1]) - (b[1]-a[1])*(c[0]-b[0])
+    for (let i = 0; i < 4; i++) {
+      const [a,b,c,mid,d,e,f] = pts.slice(i*7,i*7+7)
+      assert.ok(Math.abs(cross(a,b,c)) < 0.00001)
+      assert.ok(Math.abs(cross(d,e,f)) < 0.00001)
+      const v = unitTangent(c,mid), u = unitTangent(mid,d)
+      assert.ok(Math.hypot(v[0]-u[0], v[1]-u[1]) < 0.0001)
+      const startCurvature = 2 * cross(mid,d,e) / (3*Math.hypot(d[0]-mid[0],d[1]-mid[1])**3)
+      const endCurvature = 2 * cross(b,c,mid) / (3*Math.hypot(mid[0]-c[0],mid[1]-c[1])**3)
+      assert.ok(Math.abs(startCurvature-endCurvature) < 0.0001)
+    }
+  }
+})

@@ -123,7 +123,7 @@ function audit(): string[] {
       if (before.content !== 'none' && before.position === 'absolute' && before.inset === '0px' && before.backgroundImage === 'none') {
         bg = over(bg, parse(before.backgroundColor))
       }
-      const fill = [...layer.children].find((c) => c.classList.contains('sf-bg'))
+      const fill = layer.querySelector(':scope > .sf-bg, :scope > .sf-shadow > .sf-bg')
       if (fill && !paint(fill)) {
         bg = [-1, -1, -1, -1]
         break

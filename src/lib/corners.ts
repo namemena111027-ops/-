@@ -1,7 +1,7 @@
 // A symmetric pair of cubics for one quarter-turn. The first three control
 // points lie on the straight edge, giving zero curvature at the join.
 // Reflection about the diagonal keeps tangent and curvature equal at the midpoint.
-const n = (v: number) => String(Number(v.toFixed(3)))
+const n = (v: number) => String(Number(v.toFixed(6)))
 const incoming = [[0.135, 0], [0.5, 0], [0.75, 0.25]]
 const outgoing = [[1, 0.5], [1, 0.865], [1, 1]]
 
@@ -29,6 +29,9 @@ export function pathClipSupported(): boolean {
 // Transparent corner cutouts for CSS-painted controls. They scale with the
 // control's own box, including during transitions, without observing the DOM.
 export function installCornerMasks(root: HTMLElement) {
+  const outline = continuousRect(96, 96, 32, 0)
+  const filled = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><path d="${outline}"/></svg>`
+  root.style.setProperty('--c-outline', `url("data:image/svg+xml,${encodeURIComponent(filled)}")`)
   const profile = [incoming, outgoing].map(segment =>
     'C' + segment.map(([x,y]) => n(x*100) + ' ' + n(y*100)).join(' ')).join('')
   for (const [index, name] of ['tr','br','bl','tl'].entries()) {

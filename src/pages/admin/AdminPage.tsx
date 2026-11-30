@@ -666,7 +666,7 @@ function Announcements({ c }: { c: Ctx }) {
                 >
                   更正
                 </Button>
-                <Button size="sm" variant="quiet" onClick={() => setRetract(a)}>
+                <Button size="sm" variant="quiet" onClick={() => { setReason(''); setRetract(a) }}>
                   撤銷
                 </Button>
               </div>
@@ -791,7 +791,11 @@ function AnnouncementEditor({ c, base, correcting, onClose }: { c: Ctx; base: Pa
             <legend>影響路線</legend>
             {snap.routes.map((r) => (
               <label key={r.id} className="radio">
-                <input type="checkbox" checked={d.affected_routes.includes(r.id)} onChange={(e) => setD({ ...d, affected_routes: toggle(d.affected_routes, r.id, e.target.checked) })} />
+                <input type="checkbox" checked={d.affected_routes.includes(r.id)} onChange={(e) => {
+                  const routes = toggle(d.affected_routes, r.id, e.target.checked)
+                  const allowedTrips = snap.trips.filter(t => !routes.length || routes.includes(t.route_id))
+                  setD({ ...d, affected_routes: routes, affected_trips: d.affected_trips.filter(id => allowedTrips.some(t => t.id === id)) })
+                }} />
                 {r.name}
               </label>
             ))}
