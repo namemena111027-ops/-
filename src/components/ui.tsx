@@ -5,7 +5,6 @@ import {
   useId,
   useLayoutEffect,
   useRef,
-  useState,
   type ButtonHTMLAttributes,
   type CSSProperties,
   type HTMLAttributes,
@@ -124,24 +123,18 @@ export function Segmented<T extends string>({ label, value, options, onChange, s
   const wrapBg = useRef<HTMLSpanElement | null>(null)
   const ind = useRef<HTMLSpanElement | null>(null)
   const indBg = useRef<HTMLSpanElement | null>(null)
-  const [box, setBox] = useState<{ x: number; w: number } | null>(null)
+  const selected = options.findIndex(option => option.value === value)
   useContinuousCorners(wrap, wrapBg, size === 'sm' ? 12 : 14)
   useContinuousCorners(ind, indBg, size === 'sm' ? 9 : 11)
-  useLayoutEffect(() => {
-    const measure = () => {
-      const el = wrap.current?.querySelector<HTMLButtonElement>(`button[data-value="${CSS.escape(value)}"]`)
-      if (el) setBox({ x: el.offsetLeft, w: el.offsetWidth })
-    }
-    measure()
-    const ro = new ResizeObserver(measure)
-    if (wrap.current) ro.observe(wrap.current)
-    return () => ro.disconnect()
-  }, [value, options.length])
   return (
-    <div ref={wrap} className={cx('seg', `seg-${size}`)} role="group" aria-label={label} style={{ '--r': size === 'sm' ? '12px' : '14px' } as CSSProperties}>
-      <span className="sf-bg" ref={wrapBg} aria-hidden="true" />
-      <span ref={ind} className="seg-ind" aria-hidden="true" style={box ? { transform: `translateX(${box.x}px)`, width: box.w } : { opacity: 0 }}>
-        <span className="sf-bg" ref={indBg} />
+    <div ref={wrap} className={cx('seg', `seg-${size}`)} role="group" aria-label={label}
+      style={{ '--r': size === 'sm' ? '12px' : '14px', '--seg-count': Math.max(1, options.length) } as CSSProperties}>
+      <span className="sf-bg" ref={wrapBg} aria-hidden="true">
+        <span className="seg-rail">
+          <span ref={ind} className="seg-ind" style={{ transform: `translateX(${Math.max(0, selected) * 100}%)`, opacity: selected < 0 ? 0 : 1 }}>
+            <span className="sf-bg" ref={indBg} />
+          </span>
+        </span>
       </span>
       {options.map((o) => (
         <button key={o.value} type="button" data-value={o.value} aria-pressed={o.value === value} className={cx(o.value === value && 'on')} onClick={() => onChange(o.value)}>

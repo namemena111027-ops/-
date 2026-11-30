@@ -312,3 +312,43 @@ test('站點欄位、徽章與小按鈕使用 C 型角，車況卡背景不再�
     await close()
   }
 })
+
+test('segmented indicators stay inside the track throughout interrupted transitions', async () => {
+  for (const [hash, label] of [
+    ['/', '選擇路線'], ['/routes/demo-am', '選擇日期'],
+    ['/notices', '通知類型'], ['/notices', '回報路線'],
+  ]) {
+    const { page, close } = await open(MOBILE, hash)
+    try {
+      const group = page.getByRole('group', { name: label, exact: true })
+      for (const width of [320, 439, 1024]) {
+        await page.setViewportSize({ width, height: 844 })
+        const result = await group.evaluate(async el => {
+          const buttons = el.querySelectorAll('button')
+          const indicator = el.querySelector('.seg-ind')!
+          let excursion = 0
+          let misalignment = 0
+          for (const [index, duration] of [[buttons.length - 1, 90], [0, 80], [buttons.length - 1, 550], [0, 550]]) {
+            buttons[index].click()
+            const start = performance.now()
+            do {
+              await new Promise(requestAnimationFrame)
+              const rect = indicator.getBoundingClientRect()
+              excursion = Math.max(excursion, buttons[0].getBoundingClientRect().left - rect.left,
+                rect.right - buttons[buttons.length - 1].getBoundingClientRect().right)
+            } while (performance.now() - start < duration)
+            if (duration === 550) {
+              const active = el.querySelector('button[aria-pressed="true"]')!.getBoundingClientRect()
+              const rect = indicator.getBoundingClientRect()
+              misalignment = Math.max(misalignment, Math.abs(rect.left - active.left), Math.abs(rect.right - active.right))
+            }
+          }
+          return { excursion, misalignment }
+        })
+        assert.ok(result.excursion < 1 && result.misalignment < 1, label + ' ' + width + 'px ' + JSON.stringify(result))
+      }
+    } finally {
+      await close()
+    }
+  }
+})
